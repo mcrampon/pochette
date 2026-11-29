@@ -77,6 +77,14 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.1.0" date="2026-11-29">
+      <description>
+        <ul>
+          <li>New: Pochette as a Flatpak, for any distribution, and as prebuilt tarballs, on each release</li>
+          <li>Fixed: two sync services could run at once, one of them out of the app's reach</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.2" date="2026-11-28">
       <description>
         <ul>
