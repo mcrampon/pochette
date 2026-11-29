@@ -37,8 +37,12 @@ async fn serve() -> Result<(), String> {
     let engine = Engine::new()?;
     // The name first: if another service holds it, this one leaves before going on the
     // network.
+    // Neither taking the name from one, nor letting another take it: zbus does both unless
+    // told not to, which would leave two services syncing, one of them out of the app's reach.
     let bus = zbus::connection::Builder::session()
         .name(bus_name())
+        .replace_existing_names(false)
+        .allow_name_replacements(false)
         .serve_at(OBJECT_PATH, Bus(engine.clone()))
         .build()
         .await;
