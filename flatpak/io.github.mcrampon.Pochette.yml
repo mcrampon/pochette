@@ -1,0 +1,55 @@
+# Pochette as a Flatpak, built from this repository:
+#
+#   flatpak-builder --user --install-deps-from=flathub --force-clean \
+#     --repo=repo build flatpak/io.github.mcrampon.Pochette.yml
+#   flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+#     repo pochette.flatpak io.github.mcrampon.Pochette
+#
+# The release workflow builds it so, and attaches the bundle to each release.
+id: io.github.mcrampon.Pochette
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: pochette
+
+finish-args:
+  # Qobuz, and the devices Pochette syncs plays with on the local network.
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # The media controls: the name mpris.rs takes.
+  - --own-name=org.mpris.MediaPlayer2.Pochette
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  # Cargo fetches the crates Cargo.lock names.
+  build-args:
+    - --share=network
+  env:
+    CARGO_HOME: /run/build/pochette/cargo
+
+modules:
+  - name: pochette
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --package pochette
+      # Flatpak updates the desktop database itself, from what it exports.
+      - make install PREFIX=/app UPDATE_DESKTOP_DATABASE=true
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - .git
+          - .flatpak-builder
+          - target
+          - result
+          - dist
+          - android
+          - fastlane
+          - flatpak/build
+          - flatpak/repo

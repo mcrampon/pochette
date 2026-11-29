@@ -65,6 +65,19 @@ distributions from 2024 on have them. Unpack it, then:
 sudo make install    # into /usr/local; set PREFIX to change it
 ```
 
+### Flatpak
+
+Each `v…` release also has a Flatpak bundle, `pochette-<version>-<arch>.flatpak`, for x86_64
+and arm64. It brings its own GTK and GStreamer, so it runs on any distribution with Flatpak,
+older ones included. Download it, then:
+
+```sh
+flatpak install --user pochette-<version>-<arch>.flatpak
+```
+
+Flatpak fetches the GNOME runtime it needs from Flathub. Pochette isn't on Flathub itself, so
+it doesn't update on its own: install the next release's bundle the same way.
+
 ### From source
 
 The `-vendored` tarball of each release has the sources and every crate they need, to build

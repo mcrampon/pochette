@@ -1,7 +1,7 @@
-# The desktop app's tarballs, on a GitHub release for each of its tags (v2.0.2, not the
-# Android app's android-v…): built for x86_64 and arm64 on Ubuntu 24.04, the oldest release
-# with GTK 4.14, so they run on the distributions of the time; and the sources with their
-# crates, to build offline.
+# The desktop app's tarballs and Flatpak bundles, on a GitHub release for each of its tags
+# (v2.0.2, not the Android app's android-v…): built for x86_64 and arm64 on Ubuntu 24.04, the
+# oldest release with GTK 4.14, so they run on the distributions of the time; the Flatpak
+# bundles, for any distribution; and the sources with their crates, to build offline.
 name: Release
 
 on:
@@ -44,6 +44,41 @@ jobs:
           name: binary-${{ matrix.runner }}
           path: dist/*.tar.gz
 
+  # The Flatpak bundle, in the container Flathub's own builds use, with GNOME 51's runtime.
+  flatpak:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      # With this workflow's manifest, which an older tag may predate.
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p flatpak dist
+          git show "$GITHUB_SHA:flatpak/io.github.mcrampon.Pochette.yml" > flatpak/io.github.mcrampon.Pochette.yml
+      - name: Build
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
+            --repo=repo build flatpak/io.github.mcrampon.Pochette.yml
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "dist/pochette-${TAG#v}-${{ matrix.arch }}.flatpak" io.github.mcrampon.Pochette
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-${{ matrix.arch }}
+          path: dist/*.flatpak
+
   source:
     runs-on: ubuntu-24.04
     steps:
@@ -58,7 +93,7 @@ jobs:
           path: dist/*.tar.gz
 
   publish:
-    needs: [binary, source]
+    needs: [binary, flatpak, source]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +104,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Checksums
-        run: cd artifacts && sha256sum -- *.tar.gz > SHA256SUMS && cat SHA256SUMS
+        run: cd artifacts && sha256sum -- *.tar.gz *.flatpak > SHA256SUMS && cat SHA256SUMS
       - name: Release notes, from the metainfo
         run: |
           python3 - "${TAG#v}" > notes.md <<'PY'
@@ -82,7 +117,9 @@ jobs:
           print()
           print("Built for Linux on x86_64 and arm64, with GTK 4.14 or later and GStreamer's base and")
           print("good plugins: unpack it, then `sudo make install`. The `-vendored` tarball has the sources")
-          print("and every crate they need, to build offline. See the README.")
+          print("and every crate they need, to build offline. The `.flatpak` bundles bring their own GTK")
+          print("and GStreamer, for any distribution: `flatpak install --user pochette-<version>-<arch>.flatpak`.")
+          print("See the README.")
           PY
           cat notes.md
       - name: Release

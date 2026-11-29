@@ -108,10 +108,26 @@ impl Client {
 }
 
 /// Start the service, apart from the app: in its own process group, so that it stays when
-/// the app's terminal closes, as it may run while the app is closed.
+/// the app's terminal closes, as it may run while the app is closed. In Flatpak, in a
+/// sandbox of its own, which stays when the app's ends.
 fn spawn() -> io::Result<()> {
     let exe = std::env::current_exe()?;
-    let mut child = Command::new(exe)
+    let mut command = if super::in_flatpak() {
+        let mut command = Command::new("flatpak-spawn");
+        // The new sandbox starts with Flatpak's environment, not the app's.
+        for var in ["POCHETTE_INSTANCE", "RUST_LOG"] {
+            if let Some(value) = std::env::var_os(var) {
+                let mut arg = std::ffi::OsString::from(format!("--env={var}="));
+                arg.push(value);
+                command.arg(arg);
+            }
+        }
+        command.arg(exe);
+        command
+    } else {
+        Command::new(exe)
+    };
+    let mut child = command
         .arg("--sync")
         .stdin(Stdio::null())
         .process_group(0)

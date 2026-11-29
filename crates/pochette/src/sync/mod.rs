@@ -21,3 +21,9 @@ pub fn bus_name() -> String {
 
 pub const OBJECT_PATH: &str = "/io/github/mcrampon/Pochette/Sync";
 pub const INTERFACE: &str = "io.github.mcrampon.Pochette.Sync1";
+
+/// Whether Pochette runs in a Flatpak sandbox, where the service starts in a sandbox of its
+/// own and the session starts it through the Background portal.
+pub fn in_flatpak() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
+}
