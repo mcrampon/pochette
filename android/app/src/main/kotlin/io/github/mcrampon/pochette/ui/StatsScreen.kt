@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,32 +120,37 @@ fun StatsScreen(
 private fun StatsContent(page: StatsPage, actions: StatsActions, modifier: Modifier) {
     val stats = page.stats
     val captions = remember(stats) { stats.albums.associate { it.album.id to "${playCount(it.plays)} · ${listeningTime(it.time)}" } }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(150.dp),
-        modifier = modifier,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        across("periods") { Periods(page, actions.pick) }
-        across("numbers") { Numbers(stats) }
-        across("timeline") { Timeline(stats, page.period, actions.pick) }
-        if (stats.artists.isNotEmpty()) {
-            across("artists") { Artists(stats, actions.openArtist) }
-        }
-        if (stats.genres.isNotEmpty()) {
-            across("genres") { Genres(stats) }
-        }
-        if (stats.albums.isNotEmpty()) {
-            across("albums") { Heading(stringResource(R.string.top_albums)) }
-            items(stats.albums, key = { "album/${it.album.id}" }) { stat ->
-                AlbumTile(
-                    stat.album,
-                    onClick = { actions.openAlbum(stat.album) },
-                    Modifier.padding(bottom = 20.dp),
-                    caption = captions[stat.album.id],
-                )
+    val grid = rememberLazyGridState()
+    Box(modifier) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(150.dp),
+            state = grid,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            across("periods") { Periods(page, actions.pick) }
+            across("numbers") { Numbers(stats) }
+            across("timeline") { Timeline(stats, page.period, actions.pick) }
+            if (stats.artists.isNotEmpty()) {
+                across("artists") { Artists(stats, actions.openArtist) }
+            }
+            if (stats.genres.isNotEmpty()) {
+                across("genres") { Genres(stats) }
+            }
+            if (stats.albums.isNotEmpty()) {
+                across("albums") { Heading(stringResource(R.string.top_albums)) }
+                items(stats.albums, key = { "album/${it.album.id}" }) { stat ->
+                    AlbumTile(
+                        stat.album,
+                        onClick = { actions.openAlbum(stat.album) },
+                        Modifier.padding(bottom = 20.dp),
+                        caption = captions[stat.album.id],
+                    )
+                }
             }
         }
+        ScrollHandle(grid)
     }
 }
 

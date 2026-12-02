@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -236,37 +237,41 @@ fun AlbumScreen(
         },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 32.dp)) {
-            item {
-                Header(card, page, ours, now, playsVersion, actions)
-            }
-            when (val current = load) {
-                Load.Pending ->
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+        val list = rememberLazyListState()
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
+                item {
+                    Header(card, page, ours, now, playsVersion, actions)
+                }
+                when (val current = load) {
+                    Load.Pending ->
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
                         }
-                    }
-                is Load.Failed ->
-                    item {
-                        Column(
-                            Modifier.fillMaxWidth().padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.cant_load_tracks, current.error),
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.try_again)) }
+                    is Load.Failed ->
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.cant_load_tracks, current.error),
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.try_again)) }
+                            }
                         }
+                    is Load.Done -> {
+                        tracks(current.page, playing = now?.trackId.takeIf { ours }, onPlay = { actions.play(current.page, it) })
+                        about(current.page)
                     }
-                is Load.Done -> {
-                    tracks(current.page, playing = now?.trackId.takeIf { ours }, onPlay = { actions.play(current.page, it) })
-                    about(current.page)
                 }
             }
+            ScrollHandle(list)
         }
     }
 }

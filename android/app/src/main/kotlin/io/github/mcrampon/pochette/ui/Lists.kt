@@ -182,30 +182,33 @@ fun PagedGrid(
     // The next page, when the last ones come into view.
     val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 8 } }
     LaunchedEffect(nearEnd, paged.albums.size) { if (nearEnd) paged.more() }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(150.dp),
-        state = grid,
-        modifier = modifier,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        header()
-        items(paged.albums, key = { it.id }) { album -> AlbumTile(album, onClick = { onOpen(album) }, caption = caption(album)) }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                val error = paged.error
-                when {
-                    paged.loading -> CircularProgressIndicator()
-                    error != null ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                            TextButton(onClick = paged::more) { Text(stringResource(R.string.try_again)) }
-                        }
-                    paged.albums.isEmpty() -> Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(modifier) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(150.dp),
+            state = grid,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            header()
+            items(paged.albums, key = { it.id }) { album -> AlbumTile(album, onClick = { onOpen(album) }, caption = caption(album)) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    val error = paged.error
+                    when {
+                        paged.loading -> CircularProgressIndicator()
+                        error != null ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                                TextButton(onClick = paged::more) { Text(stringResource(R.string.try_again)) }
+                            }
+                        paged.albums.isEmpty() -> Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
+        ScrollHandle(grid)
     }
 }
 
