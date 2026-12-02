@@ -223,4 +223,8 @@
     <string name="offline">Offline</string>
     <string name="offline_downloads">Offline: twoje pobrane albumy.</string>
     <string name="needs_connection">Do tego potrzebne jest połączenie z Qobuz. Pobrane albumy znajdziesz na karcie Albumy.</string>
+    <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
+    <string name="go_offline">Przejdź w tryb offline</string>
+    <string name="go_online">Przejdź w tryb online</string>
+    <string name="go_offline_detail">Pobranych albumów możesz słuchać offline.</string>
 </resources>

@@ -41,6 +41,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(DOWNLOAD_ON_MOBILE_DATA, false)
         set(value) = prefs.edit { putBoolean(DOWNLOAD_ON_MOBILE_DATA, value) }
 
+    /** Whether the user went offline, to the downloads: the app opens so until they go online. */
+    var offline: Boolean
+        get() = prefs.getBoolean(OFFLINE, false)
+        set(value) = prefs.edit { putBoolean(OFFLINE, value) }
+
     /** How the library sorts and which albums it shows: the search isn't kept. */
     var libraryView: LibraryView
         get() =
@@ -78,5 +83,6 @@ class Settings(context: Context) {
         const val LIBRARY_DOWNLOADED_ONLY = "library_downloaded_only"
         const val DOWNLOAD_QUALITY = "download_quality"
         const val DOWNLOAD_ON_MOBILE_DATA = "download_on_mobile_data"
+        const val OFFLINE = "offline"
     }
 }

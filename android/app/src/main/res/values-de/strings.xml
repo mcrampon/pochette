@@ -223,4 +223,8 @@
     <string name="offline">Offline</string>
     <string name="offline_downloads">Offline: deine heruntergeladenen Alben.</string>
     <string name="needs_connection">Dafür ist eine Verbindung zu Qobuz nötig. Deine heruntergeladenen Alben findest du im Tab „Alben“.</string>
+    <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
+    <string name="go_offline">Offline gehen</string>
+    <string name="go_online">Online gehen</string>
+    <string name="go_offline_detail">Deine heruntergeladenen Alben kannst du auch offline hören.</string>
 </resources>

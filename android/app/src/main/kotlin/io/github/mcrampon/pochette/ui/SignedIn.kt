@@ -127,13 +127,15 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                     playRandom = model::playRandom,
                     settings = { model.open(Screen.Settings) },
                     signOut = model::signOut,
+                    goOffline = model::goOffline,
+                    goOnline = model::goOnline,
                     open = openAlbum,
                 ),
             )
         }
         // What needs Qobuz says so, offline.
         Screen.Discover, Screen.Search -> if (offline) {
-            NeedsConnection(onRetry = model::resume)
+            NeedsConnection(onGoOnline = model::goOnline)
         } else if (screen == Screen.Discover) {
             DiscoverScreen(
                 model.discover,
@@ -272,7 +274,7 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
 
 /** In place of what needs Qobuz, offline. */
 @Composable
-private fun NeedsConnection(onRetry: () -> Unit) {
+private fun NeedsConnection(onGoOnline: () -> Unit) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -284,6 +286,6 @@ private fun NeedsConnection(onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+        TextButton(onClick = onGoOnline) { Text(stringResource(R.string.go_online)) }
     }
 }

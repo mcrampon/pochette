@@ -94,6 +94,8 @@ class AlbumsActions(
     val playRandom: () -> Unit,
     val settings: () -> Unit,
     val signOut: () -> Unit,
+    val goOffline: () -> Unit,
+    val goOnline: () -> Unit,
     val open: (AlbumCard) -> Unit,
 )
 
@@ -127,7 +129,7 @@ fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownl
                             )
                         }
                     }
-                    Menu(actions)
+                    Menu(actions, offline, canGoOffline = anyDownloaded)
                 },
             )
         },
@@ -181,7 +183,7 @@ fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownl
                         .onSizeChanged { controls.height = it.height }
                         .background(MaterialTheme.colorScheme.surface),
                 ) {
-                    if (offline) OfflineNote(onRetry = actions.refresh)
+                    if (offline) OfflineNote(onGoOnline = actions.goOnline)
                     Controls(view, showDownloaded = anyDownloaded && !offline, actions)
                 }
                 ScrollHandle(grid)
@@ -233,13 +235,19 @@ private fun rememberControlsShift(grid: LazyGridState): ControlsShift {
     return controls
 }
 
-/** What's not about the albums: the settings, signing out. */
+/** What's not about the albums: going offline, with `canGoOffline`, or online, the settings, signing out. */
 @Composable
-private fun Menu(actions: AlbumsActions) {
+private fun Menu(actions: AlbumsActions, offline: Boolean, canGoOffline: Boolean) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (offline || canGoOffline) {
+                DropdownMenuItem(text = { Text(stringResource(if (offline) R.string.go_online else R.string.go_offline)) }, onClick = {
+                    open = false
+                    if (offline) actions.goOnline() else actions.goOffline()
+                })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = {
                 open = false
                 actions.settings()
@@ -252,9 +260,9 @@ private fun Menu(actions: AlbumsActions) {
     }
 }
 
-/** Out of Qobuz's reach: the downloads are what shows. */
+/** Offline: the downloads are what shows. */
 @Composable
-private fun OfflineNote(onRetry: () -> Unit) {
+private fun OfflineNote(onGoOnline: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +273,7 @@ private fun OfflineNote(onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+        TextButton(onClick = onGoOnline) { Text(stringResource(R.string.go_online)) }
     }
 }
 

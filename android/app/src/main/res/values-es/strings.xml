@@ -224,4 +224,8 @@
     <string name="offline">Sin conexión</string>
     <string name="offline_downloads">Sin conexión: tus álbumes descargados.</string>
     <string name="needs_connection">Esto necesita conexión con Qobuz. Tus álbumes descargados están en la pestaña Álbumes.</string>
+    <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
+    <string name="go_offline">Usar sin conexión</string>
+    <string name="go_online">Volver a conectarse</string>
+    <string name="go_offline_detail">Tus álbumes descargados se pueden escuchar sin conexión.</string>
 </resources>

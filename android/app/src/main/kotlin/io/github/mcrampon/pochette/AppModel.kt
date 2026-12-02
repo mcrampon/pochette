@@ -1,8 +1,6 @@
 package io.github.mcrampon.pochette
 
 import android.app.Application
-import android.net.ConnectivityManager
-import android.net.Network
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -48,10 +46,10 @@ sealed interface Stage {
     /** Not signed in: `url` while the sign-in page is open, `error` if the last try failed. */
     data class SignedOut(val url: String? = null, val error: String? = null) : Stage
 
-    /** The kept session couldn't be checked, as without a network. */
-    data class Unreachable(val error: String) : Stage
+    /** The kept session couldn't be checked, as without a network: the user may go offline, with albums downloaded. */
+    data class Unreachable(val error: String, val canGoOffline: Boolean) : Stage
 
-    /** Out of Qobuz's reach, with albums downloaded: they're what shows, until it's back. */
+    /** Offline, as the user chose, with albums downloaded: they're what shows, until the user goes online. */
     data object Offline : Stage
 
     data class SignedIn(val account: Account) : Stage
@@ -198,8 +196,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun downloadsChanged() {
         _downloads.value = _downloads.value.copy(done = core.downloadedIds().toSet())
         pages.clear()
-        // Offline with none left: back to saying Qobuz can't be reached.
-        if (offline && _downloads.value.done.isEmpty()) return resume()
+        // Offline with none left, there's nothing to show: online again.
+        if (offline && _downloads.value.done.isEmpty()) {
+            settings.offline = false
+            _stage.value = Stage.Starting
+            return resume()
+        }
         if (shown().downloadedOnly) viewModelScope.launch { reshow() }
     }
 
@@ -234,20 +236,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Offline, waits for the network to come back, to get back to Qobuz. */
-    private val networkBack =
-        object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                viewModelScope.launch { if (offline) resume() }
-            }
-        }
-    private var watchingNetwork = false
+    /** Show the downloads only, without asking Qobuz anything, until the user goes online: kept for next time. */
+    fun goOffline() {
+        if (_downloads.value.done.isEmpty()) return
+        settings.offline = true
+        // The pages opened in the other tabs need Qobuz.
+        navigation.reset()
+        _stage.value = Stage.Offline
+        viewModelScope.launch { reshow() }
+    }
 
-    private fun watchNetwork(on: Boolean) {
-        if (on == watchingNetwork) return
-        val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
-        if (on) connectivity.registerDefaultNetworkCallback(networkBack) else connectivity.unregisterNetworkCallback(networkBack)
-        watchingNetwork = on
+    /** Back to Qobuz, from offline: the downloads stay in sight while it's asked, and if it can't be reached. */
+    fun goOnline() {
+        if (offline && !_library.value.refreshing) resume()
     }
 
     /** Play one of the albums shown, picked at random: another than the one playing, when there's another. */
@@ -280,7 +281,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val sync = (app as PochetteApp).sync
 
     init {
-        resume()
+        // Offline as the user left it, with the downloads, if they're still there.
+        if (settings.offline && sessions.load() != null && _downloads.value.done.isNotEmpty()) {
+            _stage.value = Stage.Offline
+            viewModelScope.launch { reshow() }
+        } else {
+            settings.offline = false
+            resume()
+        }
         viewModelScope.launch { followDownloads() }
         // Sorted by plays, the albums move as plays come, here or from another device.
         viewModelScope.launch {
@@ -318,23 +326,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             _stage.value = Stage.SignedOut()
             return
         }
-        // Offline, the downloads stay in sight while Qobuz is asked again.
-        if (!offline) _stage.value = Stage.Starting
+        // Offline, the downloads stay in sight while Qobuz is asked, with the spinner of a refresh.
+        if (offline) {
+            _library.value = _library.value.copy(refreshing = true)
+        } else {
+            _stage.value = Stage.Starting
+        }
         viewModelScope.launch {
             try {
-                signedIn(core.restore(kept))
-                watchNetwork(false)
+                val account = core.restore(kept)
+                settings.offline = false
+                // The spinner from offline: the refresh that follows shows its own.
+                _library.value = _library.value.copy(refreshing = false)
+                signedIn(account)
             } catch (expired: PochetteException.SignedOut) {
-                watchNetwork(false)
+                settings.offline = false
                 sessions.clear()
                 _stage.value = Stage.SignedOut(error = text(R.string.sign_in_again, expired.message.orEmpty()))
             } catch (err: PochetteException) {
-                if (core.downloadedIds().isEmpty()) {
-                    _stage.value = Stage.Unreachable(err.message.orEmpty())
-                } else if (!offline) {
-                    _stage.value = Stage.Offline
-                    watchNetwork(true)
-                    reshow()
+                if (offline) {
+                    _library.value = _library.value.copy(refreshing = false)
+                    _notice.value = err.message
+                } else {
+                    // The user decides whether to go offline.
+                    _stage.value = Stage.Unreachable(err.message.orEmpty(), canGoOffline = core.downloadedIds().isNotEmpty())
                 }
             }
         }
@@ -518,12 +533,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        watchNetwork(false)
         playback.release()
     }
 
     fun signOut() {
-        watchNetwork(false)
+        settings.offline = false
         playback.stop()
         core.signOut()
         pages.clear()
@@ -540,8 +554,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Get the user's albums from Qobuz again. */
     fun refresh() {
-        // Offline, try reaching Qobuz again instead.
-        if (offline) return resume()
+        // Offline, there's nothing to ask Qobuz until the user goes online.
+        if (offline) return
         if (_library.value.refreshing) return
         _library.value = _library.value.copy(refreshing = true, error = null)
         viewModelScope.launch {

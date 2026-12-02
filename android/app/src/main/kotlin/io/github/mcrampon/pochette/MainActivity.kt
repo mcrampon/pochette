@@ -49,7 +49,8 @@ class MainActivity : ComponentActivity() {
                     val stage by model.stage.collectAsStateWithLifecycle()
                     when (val current = stage) {
                         Stage.Starting -> StartingScreen(error = null, onRetry = {})
-                        is Stage.Unreachable -> StartingScreen(current.error, onRetry = model::resume)
+                        is Stage.Unreachable ->
+                            StartingScreen(current.error, onRetry = model::resume, onGoOffline = model::goOffline.takeIf { current.canGoOffline })
                         is Stage.SignedOut ->
                             SignInScreen(
                                 url = current.url,

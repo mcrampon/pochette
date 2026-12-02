@@ -226,4 +226,8 @@
     <string name="offline">Hors connexion</string>
     <string name="offline_downloads">Hors connexion : vos albums téléchargés.</string>
     <string name="needs_connection">Cette page a besoin d\'une connexion à Qobuz. Vos albums téléchargés sont dans Albums.</string>
+    <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
+    <string name="go_offline">Passer hors connexion</string>
+    <string name="go_online">Repasser en ligne</string>
+    <string name="go_offline_detail">Vos albums téléchargés peuvent être écoutés hors connexion.</string>
 </resources>

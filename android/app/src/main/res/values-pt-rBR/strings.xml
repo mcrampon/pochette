@@ -209,4 +209,8 @@
     <string name="offline">Offline</string>
     <string name="offline_downloads">Offline: seus álbuns baixados.</string>
     <string name="needs_connection">Isto precisa de conexão com o Qobuz. Seus álbuns baixados estão em Álbuns.</string>
+    <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
+    <string name="go_offline">Ficar offline</string>
+    <string name="go_online">Ficar online</string>
+    <string name="go_offline_detail">Seus álbuns baixados podem tocar offline.</string>
 </resources>

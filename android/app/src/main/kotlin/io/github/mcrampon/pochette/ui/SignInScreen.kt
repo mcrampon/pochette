@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,9 +64,9 @@ fun SignInScreen(
     }
 }
 
-/** Starting, or retrying when Qobuz couldn't be reached. */
+/** Starting, or retrying when Qobuz couldn't be reached: or going offline, with `onGoOffline`, as with albums downloaded. */
 @Composable
-fun StartingScreen(error: String?, onRetry: () -> Unit) {
+fun StartingScreen(error: String?, onRetry: () -> Unit, onGoOffline: (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -77,6 +78,16 @@ fun StartingScreen(error: String?, onRetry: () -> Unit) {
             Text(stringResource(R.string.no_connection), style = MaterialTheme.typography.titleLarge)
             Text(error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             Button(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+            onGoOffline?.let {
+                Text(
+                    stringResource(R.string.go_offline_detail),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                OutlinedButton(onClick = it) { Text(stringResource(R.string.go_offline)) }
+            }
         }
     }
 }

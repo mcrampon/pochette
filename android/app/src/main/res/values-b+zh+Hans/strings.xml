@@ -216,4 +216,8 @@
     <string name="offline">离线</string>
     <string name="offline_downloads">离线：你已下载的专辑。</string>
     <string name="needs_connection">此功能需要连接到 Qobuz。你已下载的专辑在“专辑”标签页中。</string>
+    <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
+    <string name="go_offline">转为离线</string>
+    <string name="go_online">转为在线</string>
+    <string name="go_offline_detail">你已下载的专辑可以离线播放。</string>
 </resources>
