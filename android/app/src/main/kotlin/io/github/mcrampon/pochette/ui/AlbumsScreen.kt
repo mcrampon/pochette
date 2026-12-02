@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -39,20 +41,36 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import io.github.mcrampon.pochette.Library
 import io.github.mcrampon.pochette.Load
@@ -88,6 +106,14 @@ class AlbumsActions(
 fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownloaded: Boolean, actions: AlbumsActions) {
     val filtered = view.query.isNotBlank() || view.genres.isNotEmpty() || view.decades.isNotEmpty() || (view.downloadedOnly && !offline)
     val grid = rememberLazyGridState()
+    // Other albums, searched, filtered or sorted otherwise: from the first.
+    var shownView by remember { mutableStateOf(view) }
+    LaunchedEffect(view) {
+        if (view != shownView) {
+            shownView = view
+            grid.scrollToItem(0)
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -123,36 +149,88 @@ fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownl
                 }
                 return@PullToRefreshBox
             }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(150.dp),
-                state = grid,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                // The search and filters scroll away with the albums, leaving the screen to them.
-                item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.fullBleed(16.dp)) {
-                        if (offline) OfflineNote(onRetry = actions.refresh)
-                        Controls(view, showDownloaded = anyDownloaded && !offline, actions)
-                    }
-                }
-                items(library.albums, key = { it.id }) { album -> AlbumTile(album, onClick = { actions.open(album) }) }
-                if (library.albums.isEmpty() && filtered) {
-                    item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
-                        Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.no_matching_albums), style = MaterialTheme.typography.titleMedium)
-                            TextButton(
-                                onClick = { actions.show(view.copy(query = "", genres = emptyList(), decades = emptyList(), downloadedOnly = false)) },
-                                modifier = Modifier.padding(top = 8.dp),
-                            ) { Text(stringResource(R.string.clear_search_and_filters)) }
+            val controls = rememberControlsShift(grid)
+            Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(controls.connection)) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(150.dp),
+                    state = grid,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = controls.heightDp + 16.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    items(library.albums, key = { it.id }) { album -> AlbumTile(album, onClick = { actions.open(album) }) }
+                    if (library.albums.isEmpty() && filtered) {
+                        item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.no_matching_albums), style = MaterialTheme.typography.titleMedium)
+                                TextButton(
+                                    onClick = { actions.show(view.copy(query = "", genres = emptyList(), decades = emptyList(), downloadedOnly = false)) },
+                                    modifier = Modifier.padding(top = 8.dp),
+                                ) { Text(stringResource(R.string.clear_search_and_filters)) }
+                            }
                         }
                     }
                 }
+                // The search and filters, over the albums: they make way as the albums scroll down,
+                // and come back as soon as they scroll up.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .offset { IntOffset(0, controls.shift.roundToInt()) }
+                        .onSizeChanged { controls.height = it.height }
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    if (offline) OfflineNote(onRetry = actions.refresh)
+                    Controls(view, showDownloaded = anyDownloaded && !offline, actions)
+                }
+                ScrollHandle(grid)
             }
-            ScrollHandle(grid)
         }
     }
+}
+
+/** How far the search and filters are pushed up, out of the way, by the albums scrolled under them. */
+private class ControlsShift {
+    var height by mutableIntStateOf(0)
+    /** From minus their height, out of sight, to 0. */
+    var shift by mutableFloatStateOf(0f)
+    /** Whether the albums last went up, toward the top. */
+    var up = false
+    val heightDp: Dp @Composable get() = with(LocalDensity.current) { height.toDp() }
+
+    /** They go as far as the albums do, either way. */
+    val connection =
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y != 0f) up = available.y > 0
+                shift = (shift + available.y).coerceIn(-height.toFloat(), 0f)
+                return Offset.Zero
+            }
+        }
+}
+
+@Composable
+private fun rememberControlsShift(grid: LazyGridState): ControlsShift {
+    val controls = remember { ControlsShift() }
+    // Once the albums stop, not half there: back if the albums last went up, or at the top,
+    // as when they no longer scroll after a search; gone if they went down. Near the top,
+    // they stay against the albums, which gone would leave a gap over.
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.isScrollInProgress to grid.canScrollBackward }.collectLatest { (scrolling, below) ->
+            if (scrolling) return@collectLatest
+            val height = controls.height.toFloat()
+            val nearTop = grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < height
+            val target =
+                when {
+                    !below || controls.up -> 0f
+                    nearTop -> return@collectLatest
+                    else -> -height
+                }
+            animate(controls.shift, target) { value, _ -> controls.shift = value }
+        }
+    }
+    return controls
 }
 
 /** What's not about the albums: the settings, signing out. */
