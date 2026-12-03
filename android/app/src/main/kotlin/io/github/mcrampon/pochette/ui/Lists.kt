@@ -97,11 +97,11 @@ fun AlbumTile(album: AlbumCard, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** A heading over a row or a grid, with "See All" when there's more. */
+/** A heading over a row or a grid, with "See All" when there's more: apart from what's above, unless `first`. */
 @Composable
-fun Heading(title: String, onSeeAll: (() -> Unit)? = null) {
+fun Heading(title: String, onSeeAll: (() -> Unit)? = null, first: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 20.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = if (first) 0.dp else 20.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

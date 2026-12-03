@@ -67,10 +67,12 @@ fun DiscoverScreen(discover: Load<Discover>, actions: DiscoverActions) {
                     is Load.Failed -> Failed(stringResource(R.string.cant_load_discover, discover.error), onRetry = actions.load)
                     is Load.Done ->
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                            for ((section, list) in sections(discover.value)) {
+                            for ((index, entry) in sections(discover.value).withIndex()) {
+                                val (section, list) = entry
                                 item(key = section.name) {
                                     Column {
-                                        Heading(stringResource(title(section)), onSeeAll = { actions.seeAll(section) }.takeIf { list.hasMore })
+                                        // Right under the genres: nothing above to stand apart from.
+                                        Heading(stringResource(title(section)), onSeeAll = { actions.seeAll(section) }.takeIf { list.hasMore }, first = index == 0)
                                         AlbumShelf(list.albums, onOpen = actions.open, rows = 2, caption = caption(section))
                                     }
                                 }
