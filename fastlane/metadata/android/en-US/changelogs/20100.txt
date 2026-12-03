@@ -1,0 +1,1 @@
+A handle on the right of long pages, to drag through them. The search and filters come back as soon as you scroll up. Going offline is your choice: Go Offline and Go Online in the menu, now on every page, and Pochette asks when Qobuz can't be reached. Settings open over the tabs. Discover's genres as a chip, as in Albums. One notification per download.

@@ -77,6 +77,14 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.0" date="2026-12-03">
+      <description>
+        <ul>
+          <li>New: keyboard shortcuts: Ctrl+Q to quit, Ctrl+Left and Ctrl+Right for the previous and next tracks, Shift+Left and Shift+Right to seek, Ctrl+Up and Ctrl+Down for the volume, Ctrl+M to mute, Ctrl+L for the lyrics, and Ctrl+F to search on every tab</li>
+          <li>Fixed: the cover in Now Playing grew with a wide pane</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-11-29">
       <description>
         <ul>
