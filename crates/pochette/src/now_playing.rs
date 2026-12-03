@@ -16,6 +16,7 @@ use relm4::{
 };
 
 use crate::{
+    album_tile,
     blurred_cover::BlurredCover,
     clamp::Clamp,
     covers,
@@ -367,8 +368,6 @@ impl Component for NowPlaying {
             status: player.status().borrow().clone(),
             player,
             cover: gtk::Picture::builder()
-                .width_request(COVER_SIZE)
-                .height_request(COVER_SIZE)
                 .content_fit(gtk::ContentFit::Cover)
                 .overflow(gtk::Overflow::Hidden)
                 .css_classes(["pochette-cover", "pochette-cover-large"])
@@ -389,7 +388,12 @@ impl Component for NowPlaying {
             output_picker,
             seeked_at: None,
         };
-        let cover_box = &with_heart(&model.cover, &model.heart);
+        // Framed: alone, the picture asks for its image's size, and grows toward it as wide as
+        // the pane lets it.
+        let cover_box = &with_heart(
+            &album_tile::CoverFrame::new(&model.cover, COVER_SIZE),
+            &model.heart,
+        );
         let lyrics_view = model.lyrics.widget();
         let quality_popover = quality_popover(&sender);
         let lyrics_background = &BlurredCover::default();
