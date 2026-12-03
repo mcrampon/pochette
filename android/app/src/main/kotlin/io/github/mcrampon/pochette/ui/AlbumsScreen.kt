@@ -278,7 +278,7 @@ private fun Controls(view: LibraryView, showDownloaded: Boolean, actions: Albums
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Chip(
+            MenuChip(
                 label =
                     when (view.genres.size) {
                         0 -> stringResource(R.string.genres)
@@ -288,7 +288,7 @@ private fun Controls(view: LibraryView, showDownloaded: Boolean, actions: Albums
                 on = view.genres.isNotEmpty(),
                 onClick = { picking = Filter.Genres },
             )
-            Chip(
+            MenuChip(
                 label =
                     when (view.decades.size) {
                         0 -> stringResource(R.string.decades)
@@ -339,22 +339,12 @@ private enum class Filter { Genres, Decades }
 
 private fun decade(resources: Resources, decade: UShort) = resources.getString(R.string.decade, decade.toInt())
 
-@Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = on,
-        onClick = onClick,
-        label = { Text(label, maxLines = 1) },
-        trailingIcon = { Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
-    )
-}
-
 /** The sort, and its order: "Date Added · Newest First". */
 @Composable
 private fun SortChip(view: LibraryView, show: (LibraryView) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Chip("${sortLabel(view.sort)} · ${orderLabel(view)}", on = false, onClick = { open = true })
+        MenuChip("${sortLabel(view.sort)} · ${orderLabel(view)}", on = false, onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (sort in Sort.entries) {
                 DropdownMenuItem(

@@ -27,6 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +55,7 @@ import io.github.mcrampon.pochette.Load
 import io.github.mcrampon.pochette.Paged
 import io.github.mcrampon.pochette.core.AlbumCard
 import io.github.mcrampon.pochette.core.ArtistCard
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.mcrampon.pochette.R
 
@@ -288,5 +292,16 @@ fun <T> ChecklistDialog(
                 onDismiss()
             }) { Text(all) }
         },
+    )
+}
+
+/** A filter that opens a list or a menu to pick from, as the Albums tab's: `on` when something's picked. */
+@Composable
+fun MenuChip(label: String, on: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = on,
+        onClick = onClick,
+        label = { Text(label, maxLines = 1) },
+        trailingIcon = { Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
     )
 }

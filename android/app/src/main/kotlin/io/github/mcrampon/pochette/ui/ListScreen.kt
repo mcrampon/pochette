@@ -1,9 +1,9 @@
 package io.github.mcrampon.pochette.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -31,8 +31,8 @@ fun ListScreen(
     onOpen: (AlbumCard) -> Unit,
     onBack: () -> Unit,
     caption: Caption = { null },
-    /** In the top bar, after the title: a filter. */
-    actions: @Composable RowScope.() -> Unit = {},
+    /** Under the top bar: a filter. */
+    filters: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -56,14 +56,14 @@ fun ListScreen(
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
-                actions = {
-                    actions()
-                    AppMenu()
-                },
+                actions = { AppMenu() },
             )
         },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        PagedGrid(paged, onOpen, Modifier.fillMaxSize().padding(padding), empty = stringResource(R.string.no_albums_here), caption = caption)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            filters()
+            PagedGrid(paged, onOpen, Modifier.fillMaxWidth().weight(1f), empty = stringResource(R.string.no_albums_here), caption = caption)
+        }
     }
 }
