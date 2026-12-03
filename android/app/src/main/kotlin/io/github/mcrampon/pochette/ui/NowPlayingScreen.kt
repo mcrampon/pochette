@@ -124,6 +124,7 @@ fun NowPlayingScreen(now: NowPlaying, actions: NowPlayingActions) {
                         Icon(painterResource(R.drawable.ic_expand_more), contentDescription = stringResource(R.string.close))
                     }
                 },
+                actions = { AppMenu() },
             )
         },
         contentWindowInsets = WindowInsets(0),

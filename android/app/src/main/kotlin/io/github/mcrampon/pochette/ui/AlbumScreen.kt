@@ -232,6 +232,7 @@ fun AlbumScreen(
                             )
                         }
                     }
+                    AppMenu()
                 },
             )
         },

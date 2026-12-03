@@ -2,6 +2,7 @@ package io.github.mcrampon.pochette.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,29 +61,32 @@ fun SearchScreen(found: Found?, onSearch: (String) -> Unit, onOpenAlbum: (AlbumC
 
     Scaffold(
         topBar = {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = {
-                            query = ""
-                            focus.requestFocus()
-                        }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.clear)) }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions =
-                    KeyboardActions(onSearch = {
-                        onSearch(query)
-                        focusManager.clearFocus()
-                    }),
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp).focusRequester(focus),
-            )
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = {
+                                query = ""
+                                focus.requestFocus()
+                            }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.clear)) }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions =
+                        KeyboardActions(onSearch = {
+                            onSearch(query)
+                            focusManager.clearFocus()
+                        }),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                )
+                AppMenu()
+            }
         },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->

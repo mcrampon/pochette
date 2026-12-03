@@ -92,9 +92,6 @@ class AlbumsActions(
     val genres: () -> List<String>,
     val decades: () -> List<UShort>,
     val playRandom: () -> Unit,
-    val settings: () -> Unit,
-    val signOut: () -> Unit,
-    val goOffline: () -> Unit,
     val goOnline: () -> Unit,
     val open: (AlbumCard) -> Unit,
 )
@@ -129,7 +126,7 @@ fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownl
                             )
                         }
                     }
-                    Menu(actions, offline, canGoOffline = anyDownloaded)
+                    AppMenu()
                 },
             )
         },
@@ -233,31 +230,6 @@ private fun rememberControlsShift(grid: LazyGridState): ControlsShift {
         }
     }
     return controls
-}
-
-/** What's not about the albums: going offline, with `canGoOffline`, or online, the settings, signing out. */
-@Composable
-private fun Menu(actions: AlbumsActions, offline: Boolean, canGoOffline: Boolean) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (offline || canGoOffline) {
-                DropdownMenuItem(text = { Text(stringResource(if (offline) R.string.go_online else R.string.go_offline)) }, onClick = {
-                    open = false
-                    if (offline) actions.goOnline() else actions.goOffline()
-                })
-            }
-            DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = {
-                open = false
-                actions.settings()
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.sign_out)) }, onClick = {
-                open = false
-                actions.signOut()
-            })
-        }
-    }
 }
 
 /** Offline: the downloads are what shows. */

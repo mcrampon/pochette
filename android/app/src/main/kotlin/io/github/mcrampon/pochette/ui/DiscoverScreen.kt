@@ -57,7 +57,10 @@ fun DiscoverScreen(discover: Load<Discover>, actions: DiscoverActions) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_discover)) },
-                actions = { GenresButton(picked, onClick = { picking = true }) },
+                actions = {
+                    GenresButton(picked, onClick = { picking = true })
+                    AppMenu()
+                },
             )
         },
         contentWindowInsets = WindowInsets(0),

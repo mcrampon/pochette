@@ -70,24 +70,31 @@ enum class Tab(@StringRes val label: Int, val root: Screen, val icon: Int) {
     Stats(R.string.tab_stats, Screen.Stats, R.drawable.ic_bar_chart),
 }
 
-/** The tab shown, and each tab's stack, the last screen on top. */
+/** The tab shown, and each tab's stack, the last screen on top; and the settings, over them all. */
 class Navigation {
     var tab by mutableStateOf(Tab.Albums)
         private set
     private val stacks = Tab.entries.associateWith { mutableStateListOf(it.root) }
 
+    /** Whether the settings show, over the tabs: they're in none of their stacks. */
+    var inSettings by mutableStateOf(false)
+        private set
+
     /** The shown tab's stack. */
     val screens: List<Screen> get() = stacks.getValue(tab)
 
-    val top: Screen get() = screens.last()
+    val top: Screen get() = if (inSettings) Screen.Settings else screens.last()
 
     /** Where the screen on top keeps its state: unique across tabs. */
-    val topKey: String get() = keyOf(tab, screens.lastIndex)
+    val topKey: String get() = if (inSettings) SETTINGS_KEY else keyOf(tab, screens.lastIndex)
 
     /** Whether back stays in the app. */
-    val canGoBack: Boolean get() = screens.size > 1 || tab != Tab.Albums
+    val canGoBack: Boolean get() = inSettings || screens.size > 1 || tab != Tab.Albums
 
+    /** Open `screen` on the shown tab, out of the settings; or the settings, over the tabs. */
     fun open(screen: Screen) {
+        inSettings = screen == Screen.Settings
+        if (inSettings) return
         if (top.key != screen.key) stacks.getValue(tab).add(screen)
     }
 
@@ -99,6 +106,12 @@ class Navigation {
 
     /** Show `tab`; when it's shown already, go back to its first screen. Returns the keys of the screens closed. */
     fun select(tab: Tab): List<String> {
+        // Out of the settings, to the tab as it was.
+        if (inSettings) {
+            inSettings = false
+            this.tab = tab
+            return listOf(SETTINGS_KEY)
+        }
         if (tab != this.tab) {
             this.tab = tab
             return emptyList()
@@ -111,6 +124,10 @@ class Navigation {
 
     /** Close the screen on top, or go back to Albums from another tab's first screen. Returns the key of the screen closed. */
     fun back(): String? {
+        if (inSettings) {
+            inSettings = false
+            return SETTINGS_KEY
+        }
         val stack = stacks.getValue(tab)
         if (stack.size > 1) {
             val key = keyOf(tab, stack.lastIndex)
@@ -123,9 +140,14 @@ class Navigation {
 
     /** Back to each tab's first screen, on Albums. */
     fun reset() {
+        inSettings = false
         stacks.values.forEach { it.removeRange(1, it.size) }
         tab = Tab.Albums
     }
 
     private fun keyOf(tab: Tab, index: Int) = "${tab.name}/$index/${stacks.getValue(tab)[index].key}"
+
+    private companion object {
+        const val SETTINGS_KEY = "settings"
+    }
 }

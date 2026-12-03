@@ -97,7 +97,7 @@ fun StatsScreen(
     val load by produceState<Load<StatsPage?>>(Load.Pending, period, plays) { value = Load.Done(actions.load()) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.stats)) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.stats)) }, actions = { AppMenu() }) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         when (val current = load) {

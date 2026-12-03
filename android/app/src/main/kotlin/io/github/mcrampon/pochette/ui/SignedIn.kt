@@ -23,6 +23,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -79,7 +80,7 @@ fun SignedIn(model: AppModel, offline: Boolean) {
                     NavigationBar {
                         for (tab in Tab.entries) {
                             NavigationBarItem(
-                                selected = tab == navigation.tab,
+                                selected = tab == navigation.tab && !navigation.inSettings,
                                 onClick = { navigation.select(tab).forEach(saved::removeState) },
                                 icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                                 label = { Text(stringResource(tab.label)) },
@@ -95,9 +96,22 @@ fun SignedIn(model: AppModel, offline: Boolean) {
         // The screens' own bars keep clear of the status bar; the bottom bar of the navigation bar.
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
+        val downloads by model.downloads.collectAsStateWithLifecycle()
+        val menu =
+            MenuActions(
+                offline = offline,
+                canGoOffline = downloads.done.isNotEmpty(),
+                inSettings = navigation.inSettings,
+                goOffline = model::goOffline,
+                goOnline = model::goOnline,
+                settings = { model.open(Screen.Settings) },
+                signOut = model::signOut,
+            )
         Box(Modifier.fillMaxSize().padding(padding)) {
-            saved.SaveableStateProvider(navigation.topKey) {
-                Screen(model, navigation.top, now, offline, back = { back() })
+            CompositionLocalProvider(LocalMenu provides menu) {
+                saved.SaveableStateProvider(navigation.topKey) {
+                    Screen(model, navigation.top, now, offline, back = { back() })
+                }
             }
         }
     }
@@ -125,9 +139,6 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                     genres = model::libraryGenres,
                     decades = model::libraryDecades,
                     playRandom = model::playRandom,
-                    settings = { model.open(Screen.Settings) },
-                    signOut = model::signOut,
-                    goOffline = model::goOffline,
                     goOnline = model::goOnline,
                     open = openAlbum,
                 ),
@@ -275,17 +286,21 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
 /** In place of what needs Qobuz, offline. */
 @Composable
 private fun NeedsConnection(onGoOnline: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    ) {
-        Text(stringResource(R.string.offline), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(
-            stringResource(R.string.needs_connection),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        TextButton(onClick = onGoOnline) { Text(stringResource(R.string.go_online)) }
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        ) {
+            Text(stringResource(R.string.offline), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(
+                stringResource(R.string.needs_connection),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = onGoOnline) { Text(stringResource(R.string.go_online)) }
+        }
+        // The menu of every page, where a top bar would have it.
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { AppMenu() }
     }
 }

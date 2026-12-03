@@ -73,6 +73,7 @@ fun ArtistScreen(name: String, actions: ArtistActions) {
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
+                actions = { AppMenu() },
             )
         },
         contentWindowInsets = WindowInsets(0),
