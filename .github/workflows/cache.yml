@@ -1,0 +1,36 @@
+# The desktop app as Nix builds it, for each of its tags (v2.1.1, not the Android app's
+# android-v…), pushed to the Pochette cache on Cachix: systems that install the flake's
+# package then download it instead of building it. Only with the nixpkgs of this flake's
+# flake.lock, which the flake's package is built with.
+name: Cache
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to build, as v2.1.1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  nix:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v16
+        with:
+          name: pochette
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          # Pochette only: not its crates, which only building it needs.
+          pushFilter: "(-source$|\\.tar\\.gz$|cargo-vendor-dir$)"
+      - run: nix build --print-build-logs .#default

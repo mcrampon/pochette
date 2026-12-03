@@ -72,6 +72,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
     done
   '';
 
+  # The tests run while developing: here, they'd build everything a second time, for them.
+  doCheck = false;
+
   doInstallCheck = true;
   nativeInstallCheckInputs = [ versionCheckHook ];
   installCheckPhase = ''
