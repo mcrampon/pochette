@@ -20,7 +20,7 @@ use crate::{
     icon_label::{HeaderFit, IconLabel},
     mpris,
     navigation::{self, Destination},
-    now_playing::{NowPlaying, NowPlayingOutput},
+    now_playing::{NowPlaying, NowPlayingMsg, NowPlayingOutput},
     playback::{CoverActions, Playback},
     player::{Player, State},
     plays::Plays,
@@ -71,6 +71,8 @@ pub struct App {
     settings: Controller<SettingsPage>,
     /// The tabs and the search results.
     library: Option<gtk::Stack>,
+    /// The top bar's search, of the catalog.
+    search_entry: Option<gtk::SearchEntry>,
     /// The tab to go back to when the search results close.
     last_tab: String,
     /// What the library shows: a tab, the search results, the stats or the settings.
@@ -120,10 +122,24 @@ pub enum Msg {
     /// Open what a Qobuz link points to, as the desktop hands it to Pochette: once signed
     /// in, if need be.
     OpenLink(String),
+    /// From the keyboard: see `playback_shortcuts`.
+    Shortcut(Shortcut),
     // Results of background tasks.
     Started(Arc<SessionStore>, Result<Option<Account>, account::Error>),
     SignInPageReady(String),
     SignInFinished(Result<Account, account::Error>),
+}
+
+/// What the keyboard's shortcuts ask of the app.
+#[derive(Debug, Clone, Copy)]
+pub enum Shortcut {
+    /// Ctrl+F: search the albums, on the Albums tab, else the catalog.
+    Find,
+    /// Turn the volume up, or down, by this much.
+    NudgeVolume(f64),
+    ToggleMute,
+    /// Show the lyrics in Now Playing, or the cover again.
+    ToggleLyrics,
 }
 
 #[relm4::component(pub)]
@@ -143,6 +159,7 @@ impl Component for App {
             set_titlebar = &HeaderFit {
                 #[wrap(Some)]
                 set_child = &gtk::HeaderBar {
+                    #[name = "search_entry"]
                     pack_start = &gtk::SearchEntry {
                         set_placeholder_text: Some(&tr!("search-qobuz")),
                         set_width_request: 260,
@@ -374,6 +391,7 @@ impl Component for App {
         player.set_quality(settings.quality);
         finish_playback_before_closing(&root, &player);
         play_pause_with_space(&root, &player);
+        playback_shortcuts(&root, &player, &sender);
         leave_search_bars_on_click(&root);
         let raise = sender.input_sender().clone();
         mpris::start(player.clone(), move || raise.emit(Msg::Raise));
@@ -414,6 +432,7 @@ impl Component for App {
                 }),
             settings: SettingsPage::builder().launch(()).detach(),
             library: None,
+            search_entry: None,
             last_tab: "albums".to_owned(),
             shown: "albums".to_owned(),
             player,
@@ -427,6 +446,7 @@ impl Component for App {
         let widgets = view_output!();
         widgets.header_fit.set_label(&now_playing_label);
         model.library = Some(widgets.library.clone());
+        model.search_entry = Some(widgets.search_entry.clone());
         let input = sender.input_sender().clone();
         widgets
             .split
@@ -448,6 +468,9 @@ impl Component for App {
             input.emit(Msg::ShowSettings);
         }));
         relm4::main_application().set_accels_for_action("win.settings", &["<Control>comma"]);
+        // Closed, the window lets Qobuz hear of the listening first, and Pochette ends.
+        relm4::main_application()
+            .set_accels_for_action("window.close", &["<Control>q", "<Control>w"]);
         let input = sender.input_sender().clone();
         actions.add_action(RelmAction::<SignOutAction>::new_stateless(move |_| {
             input.emit(Msg::SignOut);
@@ -525,16 +548,7 @@ impl Component for App {
                 self.screen = Screen::SignedOut;
             }
             Msg::SignInFinished(result) if self.screen == Screen::WaitingForBrowser => {
-                self.task = None;
-                self.sign_in_url = None;
-                match result {
-                    Ok(account) => self.signed_in(account),
-                    Err(err) => {
-                        tracing::warn!("sign-in failed: {err}");
-                        self.error = Some(err.to_string());
-                        self.screen = Screen::SignedOut;
-                    }
-                }
+                self.sign_in_finished(result);
             }
             // A sign-in that was cancelled meanwhile.
             Msg::SignInPageReady(_) | Msg::SignInFinished(_) => {}
@@ -557,6 +571,7 @@ impl Component for App {
             Msg::ShowPane(show) => self.pane_open = show,
             Msg::Collapsed(collapsed) => self.collapsed = collapsed,
             Msg::Raise => root.present(),
+            Msg::Shortcut(shortcut) => self.shortcut(shortcut),
             Msg::Search(query) => self.search(query),
             Msg::SearchClosed => self.show(&self.last_tab.clone()),
             Msg::ShowStats => self.show_stats(),
@@ -709,6 +724,41 @@ impl App {
         }
     }
 
+    fn shortcut(&mut self, shortcut: Shortcut) {
+        match shortcut {
+            Shortcut::Find => self.find(),
+            Shortcut::NudgeVolume(by) => self.now_playing.emit(NowPlayingMsg::NudgeVolume(by)),
+            Shortcut::ToggleMute => self.now_playing.emit(NowPlayingMsg::ToggleMute),
+            Shortcut::ToggleLyrics => self.toggle_lyrics(),
+        }
+    }
+
+    /// Search the albums, where their search bar shows, else the catalog.
+    fn find(&self) {
+        if self.screen != Screen::SignedIn {
+            return;
+        }
+        if self.albums.model().search_shown() {
+            self.albums.emit(AlbumsMsg::FocusSearch);
+        } else if let Some(entry) = &self.search_entry {
+            entry.grab_focus();
+        }
+    }
+
+    /// The lyrics of what's playing, in the pane, opened for them if it was closed; or the
+    /// cover again.
+    fn toggle_lyrics(&mut self) {
+        if !self.playing {
+            return;
+        }
+        if self.pane_open {
+            self.now_playing.emit(NowPlayingMsg::ToggleLyrics);
+        } else {
+            self.pane_open = true;
+            self.now_playing.emit(NowPlayingMsg::ShowLyrics);
+        }
+    }
+
     /// A tab, or the search results, was shown.
     fn library_shown(&mut self) {
         let shown = self
@@ -760,6 +810,19 @@ impl App {
     fn stop_task(&mut self) {
         if let Some(task) = self.task.take() {
             task.abort();
+        }
+    }
+
+    fn sign_in_finished(&mut self, result: Result<Account, account::Error>) {
+        self.task = None;
+        self.sign_in_url = None;
+        match result {
+            Ok(account) => self.signed_in(account),
+            Err(err) => {
+                tracing::warn!("sign-in failed: {err}");
+                self.error = Some(err.to_string());
+                self.screen = Screen::SignedOut;
+            }
         }
     }
 
@@ -922,4 +985,74 @@ fn play_pause_with_space(window: &gtk::ApplicationWindow, player: &Player) {
         }
     });
     window.add_controller(keys);
+}
+
+/// How far Shift+Left and Shift+Right seek.
+const SEEK_STEP: Duration = Duration::from_secs(10);
+
+/// How much Ctrl+Up and Ctrl+Down turn the volume, on the slider's scale.
+const VOLUME_STEP: f64 = 0.1;
+
+/// The keyboard's shortcuts for playback, wherever the focus is: Ctrl+Left and Ctrl+Right
+/// for the previous and next tracks, Shift+Left and Shift+Right to seek, Ctrl+Up and
+/// Ctrl+Down for the volume, except in text fields, where they move and select; and
+/// everywhere, Ctrl+M to mute, Ctrl+L for the lyrics, Ctrl+F to search.
+fn playback_shortcuts(
+    window: &gtk::ApplicationWindow,
+    player: &Player,
+    sender: &ComponentSender<App>,
+) {
+    use gtk::gdk::{Key, ModifierType};
+
+    let keys = gtk::EventControllerKey::new();
+    // Before the focused widget gets the key.
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let (player, window_ref, sender) = (player.clone(), window.downgrade(), sender.clone());
+    keys.connect_key_pressed(move |_, key, _, modifiers| {
+        let modifiers = modifiers
+            & (ModifierType::CONTROL_MASK
+                | ModifierType::SHIFT_MASK
+                | ModifierType::ALT_MASK
+                | ModifierType::SUPER_MASK);
+        let typing = || {
+            window_ref
+                .upgrade()
+                .and_then(|window| GtkWindowExt::focus(&window))
+                .is_some_and(|focus| focus.is::<gtk::Editable>() || focus.is::<gtk::TextView>())
+        };
+        let control = modifiers == ModifierType::CONTROL_MASK;
+        let shift = modifiers == ModifierType::SHIFT_MASK;
+        let playing = player.status().borrow().state != State::Stopped;
+        let ask = |shortcut| sender.input(Msg::Shortcut(shortcut));
+        match key.to_lower() {
+            Key::Right if control && !typing() => player.next(),
+            Key::Left if control && !typing() => player.previous(),
+            Key::Right | Key::Left if shift && !typing() => {
+                if let (true, Some(position)) = (playing, player.position()) {
+                    let target = if key.to_lower() == Key::Right {
+                        position + SEEK_STEP
+                    } else {
+                        position.saturating_sub(SEEK_STEP)
+                    };
+                    player.seek(target.min(track_length(&player).unwrap_or(target)));
+                }
+            }
+            Key::Up if control && !typing() => ask(Shortcut::NudgeVolume(VOLUME_STEP)),
+            Key::Down if control && !typing() => ask(Shortcut::NudgeVolume(-VOLUME_STEP)),
+            Key::m if control => ask(Shortcut::ToggleMute),
+            Key::l if control => ask(Shortcut::ToggleLyrics),
+            Key::f if control => ask(Shortcut::Find),
+            _ => return gtk::glib::Propagation::Proceed,
+        }
+        gtk::glib::Propagation::Stop
+    });
+    window.add_controller(keys);
+}
+
+/// How long the track playing is.
+fn track_length(player: &Player) -> Option<Duration> {
+    let status = player.status();
+    let status = status.borrow();
+    let track = status.queue.get(status.index?)?;
+    Some(Duration::from_secs(track.duration.into()))
 }

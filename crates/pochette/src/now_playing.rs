@@ -33,6 +33,9 @@ use crate::{
 /// The side of the cover, in logical pixels.
 const COVER_SIZE: i32 = 280;
 
+/// The volume to unmute to, when muted from nothing louder.
+const UNMUTED_VOLUME: f64 = 0.5;
+
 /// How often the progress bar moves.
 const TICK: Duration = Duration::from_millis(250);
 
@@ -59,6 +62,9 @@ pub struct NowPlaying {
     favorites: Favorites,
     cover_url: Option<String>,
     progress: gtk::Scale,
+    volume: gtk::Scale,
+    /// The volume before muting, to go back to.
+    unmuted: Option<f64>,
     elapsed: gtk::Label,
     remaining: gtk::Label,
     queue_list: gtk::ListBox,
@@ -92,12 +98,18 @@ pub enum NowPlayingMsg {
     Seek(u64),
     Tick,
     Volume(f64),
+    /// Turn the volume up, or down, by this much, as from the keyboard.
+    NudgeVolume(f64),
+    /// Mute, or go back to the volume before.
+    ToggleMute,
     /// Save the volume, unless it changed again since.
     SaveVolume(u64),
     /// Open the page of the album playing.
     OpenAlbum,
     /// Show the lyrics in place of the cover, or the cover again.
     ToggleLyrics,
+    /// Show the lyrics in place of the cover.
+    ShowLyrics,
     /// Stream in this quality at best.
     SetQuality(Quality),
 }
@@ -308,8 +320,8 @@ impl Component for NowPlaying {
                                 set_icon_name: Some("audio-volume-low-symbolic"),
                                 add_css_class: "dim-label",
                             },
-                            #[name = "volume"]
-                            gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.05) {
+                            #[local_ref]
+                            volume -> gtk::Scale {
                                 set_hexpand: true,
                                 set_draw_value: false,
                                 set_tooltip_text: Some(&tr!("now-playing-volume")),
@@ -387,6 +399,8 @@ impl Component for NowPlaying {
             volume_changes: 0,
             output_picker,
             seeked_at: None,
+            volume: gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.05),
+            unmuted: None,
         };
         // Framed: alone, the picture asks for its image's size, and grows toward it as wide as
         // the pane lets it.
@@ -402,6 +416,7 @@ impl Component for NowPlaying {
             background.set_paintable(cover.paintable().as_ref());
         });
         let progress = &model.progress;
+        let volume = &model.volume;
         let elapsed = &model.elapsed;
         let remaining = &model.remaining;
         let queue_list = &model.queue_list;
@@ -415,7 +430,7 @@ impl Component for NowPlaying {
         let widgets = view_output!();
         // The pane scrolls over its sliders, rather than the wheel seeking or changing the volume.
         scroll_past(&model.progress);
-        scroll_past(&widgets.volume);
+        scroll_past(&model.volume);
         ComponentParts { model, widgets }
     }
 
@@ -441,6 +456,11 @@ impl Component for NowPlaying {
                 self.showing_lyrics = !self.showing_lyrics;
                 self.lyrics
                     .emit(LyricsViewMsg::SetVisible(self.showing_lyrics));
+            }
+            NowPlayingMsg::ShowLyrics => {
+                if !self.showing_lyrics {
+                    sender.input(NowPlayingMsg::ToggleLyrics);
+                }
             }
             NowPlayingMsg::TogglePause => self.player.toggle_pause(),
             NowPlayingMsg::Previous => self.player.previous(),
@@ -469,7 +489,23 @@ impl Component for NowPlaying {
                     self.show_progress();
                 }
             }
+            // Through the slider, which then says the volume changed, as when it's moved.
+            NowPlayingMsg::NudgeVolume(by) => self.volume.set_value(self.volume.value() + by),
+            NowPlayingMsg::ToggleMute => {
+                let volume = self.volume.value();
+                if volume > 0.0 {
+                    self.volume.set_value(0.0);
+                    self.unmuted = Some(volume);
+                } else {
+                    self.volume
+                        .set_value(self.unmuted.take().unwrap_or(UNMUTED_VOLUME));
+                }
+            }
             NowPlayingMsg::Volume(volume) => {
+                // Turned up, by whatever: no longer muted.
+                if volume > 0.0 {
+                    self.unmuted = None;
+                }
                 self.player.set_volume(volume);
                 self.volume_changes += 1;
                 let (changes, sender) = (self.volume_changes, sender.clone());

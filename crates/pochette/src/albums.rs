@@ -344,7 +344,6 @@ impl Component for AlbumsPage {
         model.show_sort();
         // Typing anywhere in the grid searches.
         model.search.set_key_capture_widget(Some(&widgets.scroller));
-        add_search_shortcut(&root, &sender);
 
         album_tile::fit_fluid_columns(&model.grid.view);
         let input = sender.input_sender().clone();
@@ -473,6 +472,11 @@ impl Component for AlbumsPage {
 }
 
 impl AlbumsPage {
+    /// Whether the albums' search bar shows, to take Ctrl+F: not with an album over it.
+    pub fn search_shown(&self) -> bool {
+        self.state == State::Loaded && self.search.is_mapped()
+    }
+
     /// Sorted by plays, albums move as they're played.
     fn plays_changed(&mut self) {
         if self.view.sort.uses_plays() {
@@ -705,21 +709,6 @@ impl AlbumsPage {
             sender.input(AlbumsMsg::RandomLoaded(Box::new(client.album(&id).await)));
         }));
     }
-}
-
-/// Ctrl+F searches the albums.
-fn add_search_shortcut(root: &gtk::Box, sender: &ComponentSender<AlbumsPage>) {
-    let sender = sender.clone();
-    let shortcuts = gtk::ShortcutController::new();
-    shortcuts.set_scope(gtk::ShortcutScope::Managed);
-    shortcuts.add_shortcut(gtk::Shortcut::new(
-        gtk::ShortcutTrigger::parse_string("<Control>f"),
-        Some(gtk::CallbackAction::new(move |_, _| {
-            sender.input(AlbumsMsg::FocusSearch);
-            glib::Propagation::Stop
-        })),
-    ));
-    root.add_controller(shortcuts);
 }
 
 /// Now, in Unix time.
