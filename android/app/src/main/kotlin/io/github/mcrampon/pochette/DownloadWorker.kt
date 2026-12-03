@@ -29,7 +29,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val id = inputData.getString(ALBUM) ?: return Result.failure()
         val title = inputData.getString(TITLE).orEmpty()
         val app = applicationContext as PochetteApp
-        setForeground(foregroundInfo(title, null))
+        setForeground(foregroundInfo(id, title, null))
         // Started by Android, with the app closed: sign in with the kept session.
         if (app.core.account() == null) {
             val kept = SessionStore(app).load() ?: return failure(id, null)
@@ -51,7 +51,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     if (now - lastShown < SHOW_EVERY_MS && fraction < 1f) return
                     lastShown = now
                     setProgressAsync(workDataOf(ALBUM to id, PROGRESS to fraction))
-                    notifications().notify(NOTIFICATION, notification(title, fraction))
+                    notifications().notify(notificationId(id), notification(title, fraction))
                 }
             }
         return try {
@@ -70,10 +70,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private fun failure(id: String, error: String?): Result =
         Result.failure(workDataOf(ALBUM to id, TITLE to inputData.getString(TITLE), ERROR to error))
 
-    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(inputData.getString(TITLE).orEmpty(), null)
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        foregroundInfo(inputData.getString(ALBUM).orEmpty(), inputData.getString(TITLE).orEmpty(), null)
 
-    private fun foregroundInfo(title: String, fraction: Float?): ForegroundInfo =
-        ForegroundInfo(NOTIFICATION, notification(title, fraction), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    private fun foregroundInfo(id: String, title: String, fraction: Float?): ForegroundInfo =
+        ForegroundInfo(notificationId(id), notification(title, fraction), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
 
     private fun notifications(): NotificationManager = applicationContext.getSystemService(NotificationManager::class.java)
 
@@ -103,10 +104,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         const val PROGRESS = "progress"
         const val ERROR = "error"
         private const val CHANNEL = "downloads"
-        private const val NOTIFICATION = 2
+        /** Where the downloads' notifications start, far from playback's, 1001. */
+        private const val FIRST_NOTIFICATION = 0x1000000
         private const val SHOW_EVERY_MS = 500L
 
         private fun name(albumId: String) = "download/$albumId"
+
+        /** Each download's own notification, by its album: one each, side by side. */
+        private fun notificationId(albumId: String) = FIRST_NOTIFICATION + (albumId.hashCode() and 0xFFFFFF)
 
         /** The album a download's work is for. */
         fun albumOf(work: WorkInfo): String? = work.tags.firstOrNull { it.startsWith("album:") }?.removePrefix("album:")
