@@ -16,6 +16,11 @@ class Settings(context: Context) {
         get() = prefs.getString(QUALITY, null)?.let { saved -> Quality.entries.find { it.name == saved } } ?: Quality.HI_RES192
         set(value) = prefs.edit { putString(QUALITY, value.name) }
 
+    /** Whether albums play at the same loudness, each turned up or down as a whole. */
+    var normalize: Boolean
+        get() = prefs.getBoolean(NORMALIZE, true)
+        set(value) = prefs.edit { putBoolean(NORMALIZE, value) }
+
     /** The genres Discover shows, by Qobuz id: all when none. */
     var discoverGenres: List<ULong>
         get() = prefs.getString(DISCOVER_GENRES, null).orEmpty().split(',').mapNotNull { it.toULongOrNull() }
@@ -71,8 +76,14 @@ class Settings(context: Context) {
         SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == QUALITY) action() }
             .also(prefs::registerOnSharedPreferenceChangeListener)
 
+    /** Call `action` when normalizing is turned on or off: keep what this returns for as long as it should be called. */
+    fun onNormalizeChanged(action: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == NORMALIZE) action() }
+            .also(prefs::registerOnSharedPreferenceChangeListener)
+
     private companion object {
         const val QUALITY = "quality"
+        const val NORMALIZE = "normalize"
         const val DISCOVER_GENRES = "discover_genres"
         const val SYNC_IN_BACKGROUND = "sync_in_background"
         const val LANGUAGE = "language"

@@ -259,6 +259,8 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                     answer = model::answerPairing,
                     dismiss = model::dismissPairing,
                     forget = model::forget,
+                    normalize = { model.normalize },
+                    setNormalize = { model.normalize = it },
                     background = { model.syncInBackground },
                     setBackground = { model.syncInBackground = it },
                     downloadQuality = { model.downloadQuality },

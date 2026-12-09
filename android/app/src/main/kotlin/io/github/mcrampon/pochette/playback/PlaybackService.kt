@@ -45,8 +45,11 @@ class PlaybackService : MediaSessionService() {
     private lateinit var remembering: Remembering
     private lateinit var onTheNetwork: OnTheNetwork
 
+    private lateinit var loudness: Loudness
+
     /** Held here: preferences only keep a weak reference to their listeners. */
     private lateinit var qualityChanged: SharedPreferences.OnSharedPreferenceChangeListener
+    private lateinit var normalizeChanged: SharedPreferences.OnSharedPreferenceChangeListener
 
     // The notification in the language picked, before Android 13, which does it itself.
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
@@ -84,6 +87,8 @@ class PlaybackService : MediaSessionService() {
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build()
         player.addListener(Recovery(player, streams))
+        loudness = Loudness(player) { settings.normalize }
+        normalizeChanged = settings.onNormalizeChanged(loudness::update)
         onTheNetwork = OnTheNetwork((application as PochetteApp).sync)
         player.addListener(onTheNetwork)
         position = player::getCurrentPosition
@@ -122,6 +127,7 @@ class PlaybackService : MediaSessionService() {
         session?.run {
             remembering.release()
             heard.release()
+            loudness.release()
             player.release()
             release()
         }

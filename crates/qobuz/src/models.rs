@@ -187,6 +187,19 @@ pub struct Track {
     pub parental_warning: bool,
     /// The album it's on. Only from `track/get`.
     pub album: Option<TrackAlbum>,
+    /// How loud it is, to play albums at the same loudness.
+    pub audio_info: Option<AudioInfo>,
+}
+
+/// A track's loudness, as `ReplayGain` measures it.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+pub struct AudioInfo {
+    /// In dB: how much to turn it up, or down when negative, to reach `ReplayGain`'s loudness.
+    #[serde(rename = "replaygain_track_gain")]
+    pub gain: Option<f64>,
+    /// Its loudest sample, where 1 is full scale.
+    #[serde(rename = "replaygain_track_peak")]
+    pub peak: Option<f64>,
 }
 
 /// The album a track is on.
@@ -299,7 +312,8 @@ mod tests {
             "media_number": 1,
             "maximum_sampling_rate": 44.1,
             "streamable": true,
-            "hires_streamable": true
+            "hires_streamable": true,
+            "audio_info": {"replaygain_track_gain": -7.08, "replaygain_track_peak": 0.936676}
         }]}
     }"#;
 
@@ -315,6 +329,11 @@ mod tests {
         assert_eq!(track.duration, 213);
         assert_eq!(track.performer.as_ref().unwrap().name, "Radie Peat");
         assert_eq!(track.work, None);
+        let loudness = track.audio_info.unwrap();
+        assert_eq!(
+            (loudness.gain, loudness.peak),
+            (Some(-7.08), Some(0.936_676))
+        );
     }
 
     #[test]

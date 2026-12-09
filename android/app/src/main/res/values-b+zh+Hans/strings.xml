@@ -151,6 +151,11 @@
     <string name="language">语言</string>
     <string name="language_system">跟随系统</string>
 
+    <!-- Settings: playback. -->
+    <string name="playback">播放</string>
+    <string name="normalize_volume">音量均衡</string>
+    <string name="normalize_volume_detail">将每张专辑整体调高或调低，让所有专辑的响度大致相同。专辑内各曲目之间保持母带处理时的响度差异。</string>
+
     <!-- 设置：设备。 -->
     <string name="devices">设备</string>
     <!-- %1$s：此手机的名称。 -->

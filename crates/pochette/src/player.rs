@@ -14,7 +14,7 @@ use std::{
 
 use futures_util::StreamExt;
 use gstreamer::{self as gst, prelude::*};
-use pochette_core::{listening, resume};
+use pochette_core::{listening, loudness, resume};
 use qobuz::{
     Client, FileUrl, Quality,
     models::{Album, Track},
@@ -102,11 +102,60 @@ pub struct Player {
     /// Where the track cued is: see [`Player::cue`].
     cued: Cued,
     heard: broadcast::Sender<Heard>,
+    loudness: Loudness,
 }
 
 /// Where the track waiting to be played is, while there's one: put there by [`Player::cue`],
 /// not streamed until played.
 type Cued = Arc<Mutex<Option<Duration>>>;
+
+/// Brings albums to the same loudness, when the user wants it: see [`loudness`].
+#[derive(Clone)]
+struct Loudness {
+    /// Multiplies the samples, before the volume; passes them through untouched at 1. `None`
+    /// without GStreamer's volume element.
+    gain: Option<gst::Element>,
+    /// Whether albums are brought to the same loudness, and what the album playing needs.
+    state: Arc<Mutex<(bool, Option<f64>)>>,
+}
+
+impl Loudness {
+    fn new(playbin: &gst::Element) -> Self {
+        let gain = gst::ElementFactory::make("volume").build().ok();
+        if let Some(gain) = &gain {
+            playbin.set_property("audio-filter", gain);
+        } else {
+            tracing::warn!("no GStreamer volume element: albums play at their own loudness");
+        }
+        Self {
+            gain,
+            state: Arc::new(Mutex::new((true, None))),
+        }
+    }
+
+    fn set_enabled(&self, enabled: bool) {
+        self.update(|state| state.0 = enabled);
+    }
+
+    /// What the album playing needs, as [`loudness::album_gain`] says.
+    fn set_album(&self, album: Option<f64>) {
+        self.update(|state| state.1 = album);
+    }
+
+    fn update(&self, change: impl FnOnce(&mut (bool, Option<f64>))) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        change(&mut state);
+        let gain = match *state {
+            (true, Some(album)) => album,
+            _ => 1.0,
+        };
+        if let Some(element) = &self.gain {
+            element.set_property("volume", gain);
+        }
+    }
+}
 
 /// A track heard, and its album, as the play history keeps them.
 pub type Heard = (AlbumRecord, Listen);
@@ -161,7 +210,14 @@ impl Player {
         let (status_sender, status) = watch::channel(Status::default());
         let (heard, _) = broadcast::channel(16);
         let cued = Cued::default();
-        let actor = Actor::new(playbin.clone(), status_sender, cued.clone(), heard.clone());
+        let loudness = Loudness::new(&playbin);
+        let actor = Actor::new(
+            playbin.clone(),
+            status_sender,
+            cued.clone(),
+            heard.clone(),
+            loudness.clone(),
+        );
         relm4::spawn(actor.run(receiver));
         Ok(Self {
             commands,
@@ -169,6 +225,7 @@ impl Player {
             playbin,
             cued,
             heard,
+            loudness,
         })
     }
 
@@ -237,6 +294,11 @@ impl Player {
     pub fn set_volume(&self, volume: f64) {
         self.playbin
             .set_property("volume", volume.clamp(0.0, 1.0).powi(3));
+    }
+
+    /// Whether to play albums at the same loudness, the one playing included.
+    pub fn set_normalize(&self, normalize: bool) {
+        self.loudness.set_enabled(normalize);
     }
 
     pub fn stop(&self) {
@@ -328,6 +390,7 @@ struct Actor {
     same_listening: bool,
     log: Log,
     heard: broadcast::Sender<Heard>,
+    loudness: Loudness,
 }
 
 /// A track being heard.
@@ -345,6 +408,7 @@ impl Actor {
         status: watch::Sender<Status>,
         cued: Cued,
         heard: broadcast::Sender<Heard>,
+        loudness: Loudness,
     ) -> Self {
         let upcoming: Arc<Mutex<Option<Upcoming>>> = Arc::default();
         let switched: Arc<Mutex<Option<Upcoming>>> = Arc::default();
@@ -392,6 +456,7 @@ impl Actor {
             same_listening: false,
             log: Log::default(),
             heard,
+            loudness,
         }
     }
 
@@ -494,11 +559,14 @@ impl Actor {
     /// Take `album`'s tracks that can be streamed as the queue. The index of `track_id`
     /// in it, if it's there.
     fn load(&mut self, client: Client, mut album: Album, track_id: Option<u64>) -> Option<usize> {
-        self.queue = album
+        let tracks = album
             .tracks
             .take()
             .map(|page| page.items)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // As loud as the album, all of it, whichever tracks play.
+        self.loudness.set_album(loudness::album_gain(&tracks));
+        self.queue = tracks
             .into_iter()
             .filter(|track| track.streamable)
             .collect();
@@ -998,5 +1066,43 @@ impl Report {
     fn send(&mut self) {
         self.sending
             .extend(self.inner.take_sending().into_iter().map(relm4::spawn));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_album_gain_applies_only_when_normalizing() {
+        gst::init().unwrap();
+        let playbin = gst::ElementFactory::make("playbin").build().unwrap();
+        let loudness = Loudness::new(&playbin);
+        let gain = loudness
+            .gain
+            .clone()
+            .expect("GStreamer has its volume element");
+        let applied = || gain.property::<f64>("volume");
+        assert_eq!(
+            playbin.property::<Option<gst::Element>>("audio-filter"),
+            Some(gain.clone())
+        );
+
+        loudness.set_album(Some(0.5));
+        assert!((applied() - 0.5).abs() < f64::EPSILON);
+        loudness.set_enabled(false);
+        assert!((applied() - 1.0).abs() < f64::EPSILON, "untouched when off");
+        loudness.set_album(Some(0.25));
+        assert!((applied() - 1.0).abs() < f64::EPSILON);
+        loudness.set_enabled(true);
+        assert!(
+            (applied() - 0.25).abs() < f64::EPSILON,
+            "the album playing, once on"
+        );
+        loudness.set_album(None);
+        assert!(
+            (applied() - 1.0).abs() < f64::EPSILON,
+            "unmeasured albums as they are"
+        );
     }
 }

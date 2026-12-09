@@ -83,6 +83,9 @@ class SettingsActions(
     val answer: (Boolean) -> Unit,
     val dismiss: () -> Unit,
     val forget: (String) -> Unit,
+    /** Whether albums play at the same loudness. */
+    val normalize: () -> Boolean,
+    val setNormalize: (Boolean) -> Unit,
     val background: () -> Boolean,
     val setBackground: (Boolean) -> Unit,
     val downloadQuality: () -> Quality,
@@ -111,6 +114,7 @@ fun SettingsScreen(status: SyncStatus, actions: SettingsActions) {
     val resources = LocalResources.current
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
     var background by rememberSaveable { mutableStateOf(actions.background()) }
+    var normalize by rememberSaveable { mutableStateOf(actions.normalize()) }
     var choosingLanguage by remember { mutableStateOf(false) }
     // How the last pairing went, once it's over.
     val pairing = status.pairing
@@ -161,6 +165,21 @@ fun SettingsScreen(status: SyncStatus, actions: SettingsActions) {
                         headlineContent = { Text(actions.language()?.let(Language::name) ?: stringResource(R.string.language_system)) },
                         trailingContent = { Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null) },
                         modifier = Modifier.clickable { choosingLanguage = true },
+                    )
+                }
+            }
+            item(key = "playback") {
+                Column {
+                    Section(stringResource(R.string.playback))
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.normalize_volume)) },
+                        supportingContent = { Text(stringResource(R.string.normalize_volume_detail)) },
+                        trailingContent = {
+                            Switch(checked = normalize, onCheckedChange = {
+                                normalize = it
+                                actions.setNormalize(it)
+                            })
+                        },
                     )
                 }
             }

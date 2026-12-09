@@ -109,6 +109,9 @@ pub struct AlbumPage {
     pub discs: u32,
     pub tracks: Vec<TrackRow>,
     pub plays: Plays,
+    /// What to multiply its samples by to play it as loud as the other albums: below 1 turns
+    /// it down. `None` when Qobuz didn't measure it.
+    pub gain: Option<f32>,
 }
 
 impl AlbumPage {
@@ -120,6 +123,13 @@ impl AlbumPage {
             .map(TrackRow::from)
             .collect();
         let discs = tracks.iter().map(|track| track.disc).max().unwrap_or(1);
+        // A few dB at most: f32 is plenty.
+        #[allow(clippy::cast_possible_truncation)]
+        let gain = album
+            .tracks
+            .as_ref()
+            .and_then(|page| pochette_core::loudness::album_gain(&page.items))
+            .map(|gain| gain as f32);
         Self {
             card: AlbumCard::from(album),
             kind: album.release_type.as_deref().map(format::release_type),
@@ -140,6 +150,7 @@ impl AlbumPage {
             discs,
             tracks,
             plays: plays.into(),
+            gain,
         }
     }
 }

@@ -29,6 +29,8 @@ pub struct Settings {
     pub discover_genres: Vec<u64>,
     /// The best quality to stream in.
     pub quality: Quality,
+    /// Whether albums play at the same loudness, each turned up or down as a whole.
+    pub normalize: bool,
     /// The audio output to play through, by its id, or the system's default when `None`.
     pub output: Option<String>,
     /// The language to speak, as a BCP 47 tag, or the system's when `None`.
@@ -47,6 +49,7 @@ impl Default for Settings {
             album_sort_reversed: false,
             discover_genres: Vec::new(),
             quality: Quality::default(),
+            normalize: true,
             output: None,
             language: None,
         }
@@ -117,6 +120,10 @@ mod tests {
     fn reads_older_files_with_missing_settings() {
         let settings: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings, Settings::default());
+        assert!(
+            settings.normalize,
+            "albums play at the same loudness unless turned off"
+        );
     }
 
     #[test]

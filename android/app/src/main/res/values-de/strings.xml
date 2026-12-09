@@ -155,6 +155,11 @@
     <string name="language">Sprache</string>
     <string name="language_system">Systemstandard</string>
 
+    <!-- Settings: playback. -->
+    <string name="playback">Wiedergabe</string>
+    <string name="normalize_volume">Lautstärke angleichen</string>
+    <string name="normalize_volume_detail">Hebt oder senkt jedes Album als Ganzes, damit alle Alben etwa gleich laut klingen. Innerhalb eines Albums bleiben die Titel so laut, wie sie gemastert wurden.</string>
+
     <!-- Einstellungen: die Geräte. -->
     <string name="devices">Geräte</string>
     <!-- %1$s: der Name dieses Smartphones. -->

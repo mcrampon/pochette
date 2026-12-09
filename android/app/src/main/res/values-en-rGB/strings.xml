@@ -155,6 +155,11 @@
     <string name="language">Language</string>
     <string name="language_system">System default</string>
 
+    <!-- Settings: playback. -->
+    <string name="playback">Playback</string>
+    <string name="normalize_volume">Normalise volume</string>
+    <string name="normalize_volume_detail">Turns each album up or down as a whole, so all albums play about as loud. Within an album, songs keep the loudness they were mastered at.</string>
+
     <!-- Settings: the devices. -->
     <string name="devices">Devices</string>
     <!-- %1$s: this phone's name. -->

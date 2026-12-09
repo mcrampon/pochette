@@ -1,5 +1,5 @@
-//! The settings, a page beside the tabs, from the main menu: the language, and the devices
-//! the plays sync with.
+//! The settings, a page beside the tabs, from the main menu: the language, playing albums at
+//! the same loudness, and the devices the plays sync with.
 
 use relm4::{
     Component, ComponentController, ComponentParts, ComponentSender, Controller,
@@ -13,6 +13,7 @@ use crate::{
     clamp::Clamp,
     devices::{Devices, DevicesMsg},
     i18n::tr,
+    player::Player,
     settings::Settings,
 };
 
@@ -27,6 +28,7 @@ pub struct SettingsPage {
     language: Option<String>,
     /// Kept, as its rows only hold on to it weakly.
     language_picker: ChoicePicker,
+    player: Player,
 }
 
 #[derive(Debug)]
@@ -37,11 +39,13 @@ pub enum SettingsMsg {
     Hidden,
     /// A language was picked, by its place in the picker: the system's first.
     PickLanguage(usize),
+    /// Albums play at the same loudness, or each at its own.
+    Normalize(bool),
 }
 
 #[relm4::component(pub)]
 impl Component for SettingsPage {
-    type Init = ();
+    type Init = Player;
     type Input = SettingsMsg;
     type Output = ();
     type CommandOutput = ();
@@ -96,6 +100,46 @@ impl Component for SettingsPage {
                         set_spacing: 12,
 
                         gtk::Label {
+                            set_label: &tr!("settings-playback"),
+                            set_xalign: 0.0,
+                            add_css_class: "pochette-subheading",
+                        },
+                        gtk::Box {
+                            set_spacing: 24,
+
+                            gtk::Box {
+                                set_orientation: gtk::Orientation::Vertical,
+                                set_spacing: 4,
+                                set_hexpand: true,
+
+                                #[name = "normalize_label"]
+                                gtk::Label {
+                                    set_label: &tr!("settings-normalize"),
+                                    set_xalign: 0.0,
+                                },
+                                gtk::Label {
+                                    set_label: &tr!("settings-normalize-detail"),
+                                    set_wrap: true,
+                                    set_xalign: 0.0,
+                                    add_css_class: "dim-label",
+                                },
+                            },
+                            #[name = "normalize"]
+                            gtk::Switch {
+                                set_valign: gtk::Align::Center,
+                                set_active: Settings::load().normalize,
+                                connect_active_notify[sender] => move |switch| {
+                                    sender.input(SettingsMsg::Normalize(switch.is_active()));
+                                },
+                            },
+                        },
+                    },
+
+                    gtk::Box {
+                        set_orientation: gtk::Orientation::Vertical,
+                        set_spacing: 12,
+
+                        gtk::Label {
                             set_label: &tr!("settings-devices"),
                             set_xalign: 0.0,
                             add_css_class: "pochette-subheading",
@@ -108,7 +152,11 @@ impl Component for SettingsPage {
         }
     }
 
-    fn init((): (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
+    fn init(
+        player: Player,
+        root: Self::Root,
+        sender: ComponentSender<Self>,
+    ) -> ComponentParts<Self> {
         let language = Settings::load().language;
         let picker = ChoicePicker::new(&tr!("settings-language"));
         let names: Vec<String> = std::iter::once(tr!("settings-language-system"))
@@ -129,11 +177,17 @@ impl Component for SettingsPage {
             language_at_start: language.clone(),
             language,
             language_picker: picker,
+            player,
         };
         let devices = model.devices.widget();
         let language_picker = model.language_picker.widget();
 
         let widgets = view_output!();
+        widgets
+            .normalize
+            .update_relation(&[gtk::accessible::Relation::LabelledBy(&[widgets
+                .normalize_label
+                .upcast_ref()])]);
         ComponentParts { model, widgets }
     }
 
@@ -148,6 +202,10 @@ impl Component for SettingsPage {
                     .map(|(tag, _)| (*tag).to_owned());
                 Settings::update(|settings| settings.language.clone_from(&language));
                 self.language = language;
+            }
+            SettingsMsg::Normalize(normalize) => {
+                Settings::update(|settings| settings.normalize = normalize);
+                self.player.set_normalize(normalize);
             }
         }
     }

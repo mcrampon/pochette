@@ -39,6 +39,9 @@ settings-language = 语言
 # 跟随系统语言。
 settings-language-system = 跟随系统
 settings-language-restart = 下次打开 Pochette 时生效。
+settings-playback = 播放
+settings-normalize = 音量均衡
+settings-normalize-detail = 将每张专辑整体调高或调低，让所有专辑的响度大致相同。专辑内各曲目之间保持母带处理时的响度差异。
 settings-devices = 设备
 
 ## 设置中的设备

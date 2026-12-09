@@ -312,6 +312,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Be ready to pair, as while the settings show. */
     fun setPairable(pairable: Boolean) = core.setPairable(pairable)
 
+    /** Whether albums play at the same loudness: the player follows it, the album playing too. */
+    var normalize: Boolean
+        get() = settings.normalize
+        set(value) {
+            settings.normalize = value
+        }
+
     var syncInBackground: Boolean
         get() = settings.syncInBackground
         set(value) {

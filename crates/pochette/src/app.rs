@@ -389,6 +389,7 @@ impl Component for App {
         let settings = Settings::load();
         player.set_volume(settings.volume);
         player.set_quality(settings.quality);
+        player.set_normalize(settings.normalize);
         finish_playback_before_closing(&root, &player);
         play_pause_with_space(&root, &player);
         playback_shortcuts(&root, &player, &sender);
@@ -430,7 +431,7 @@ impl Component for App {
                 .forward(sender.input_sender(), |output| match output {
                     StatsViewOutput::SessionExpired => Msg::SessionExpired,
                 }),
-            settings: SettingsPage::builder().launch(()).detach(),
+            settings: SettingsPage::builder().launch(player.clone()).detach(),
             library: None,
             search_entry: None,
             last_tab: "albums".to_owned(),

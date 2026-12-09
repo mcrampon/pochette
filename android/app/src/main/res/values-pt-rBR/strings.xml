@@ -145,6 +145,11 @@
     <string name="language">Idioma</string>
     <string name="language_system">Padrão do sistema</string>
 
+    <!-- Settings: playback. -->
+    <string name="playback">Reprodução</string>
+    <string name="normalize_volume">Normalizar o volume</string>
+    <string name="normalize_volume_detail">Aumenta ou diminui cada álbum como um todo, para que todos toquem mais ou menos no mesmo volume. Dentro de um álbum, as faixas mantêm o volume da masterização.</string>
+
     <!-- Configurações: os dispositivos. -->
     <string name="devices">Dispositivos</string>
     <string name="devices_about">Os dispositivos pareados compartilham entre si o que você ouve, para as estatísticas e as contagens de reprodução, sempre que estão na mesma rede. Este celular é “%1$s”.</string>

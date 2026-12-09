@@ -39,6 +39,9 @@ settings-language = Language
 # Follows the system's language.
 settings-language-system = System Default
 settings-language-restart = Pochette speaks it the next time it opens.
+settings-playback = Playback
+settings-normalize = Normalize volume
+settings-normalize-detail = Turns each album up or down as a whole, so all albums play about as loud. Within an album, songs keep the loudness they were mastered at.
 settings-devices = Devices
 
 ## Devices, in Settings

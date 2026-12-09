@@ -142,6 +142,8 @@ class Playback(context: Context) {
     /** `album`'s tracks that can be played, for the queue. */
     private fun items(album: AlbumPage): List<MediaItem> {
         val cover = (album.card.coverLarge ?: album.card.cover)?.toUri()
+        // The album's, on each of its tracks: the service plays them at it.
+        val gain = album.gain?.let { gain -> Bundle().apply { putFloat(GAIN_EXTRA, gain) } }
         return album.tracks.filter { it.streamable }.map { track ->
                 MediaItem
                     .Builder()
@@ -159,6 +161,7 @@ class Playback(context: Context) {
                             .setDurationMs(track.duration.toLong() * 1000)
                             .setIsPlayable(true)
                             .setIsBrowsable(false)
+                            .setExtras(gain)
                             .build(),
                     ).build()
         }

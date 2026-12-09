@@ -11,6 +11,7 @@ pub mod i18n;
 pub mod library;
 pub mod link;
 pub mod listening;
+pub mod loudness;
 pub mod lyrics;
 pub mod reports;
 pub mod resume;

@@ -168,6 +168,11 @@
     <string name="language">Language</string>
     <string name="language_system">System default</string>
 
+    <!-- Settings: playback. -->
+    <string name="playback">Playback</string>
+    <string name="normalize_volume">Normalize volume</string>
+    <string name="normalize_volume_detail">Turns each album up or down as a whole, so all albums play about as loud. Within an album, songs keep the loudness they were mastered at.</string>
+
     <!-- Downloads, to listen offline: on an album, in Settings, and offline. -->
     <string name="download">Download</string>
     <string name="download_waiting">Waiting to download: tap to cancel</string>

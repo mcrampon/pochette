@@ -156,6 +156,11 @@
     <string name="language">Idioma</string>
     <string name="language_system">Idioma del sistema</string>
 
+    <!-- Settings: playback. -->
+    <string name="playback">Reproducción</string>
+    <string name="normalize_volume">Normalizar el volumen</string>
+    <string name="normalize_volume_detail">Sube o baja cada álbum en conjunto, para que todos suenen a un volumen parecido. Dentro de un álbum, las canciones conservan el volumen con el que se masterizaron.</string>
+
     <!-- Ajustes: los dispositivos. -->
     <string name="devices">Dispositivos</string>
     <!-- %1$s: el nombre de este teléfono. -->

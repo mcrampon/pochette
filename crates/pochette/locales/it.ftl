@@ -37,6 +37,9 @@ settings = Impostazioni
 settings-language = Lingua
 settings-language-system = Predefinita di sistema
 settings-language-restart = Pochette la userà dalla prossima apertura.
+settings-playback = Riproduzione
+settings-normalize = Normalizza il volume
+settings-normalize-detail = Alza o abbassa ogni album nel suo insieme, perché tutti suonino più o meno allo stesso volume. All'interno di un album, i brani restano al volume del loro mastering.
 settings-devices = Dispositivi
 
 ## I dispositivi, nelle impostazioni
