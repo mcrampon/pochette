@@ -199,6 +199,9 @@ impl Component for AlbumPage {
                                     add_css_class: "circular",
                                     #[watch]
                                     set_sensitive: model.album.is_some(),
+                                    // A local album has no link.
+                                    #[watch]
+                                    set_visible: !model.is_local(),
                                     #[watch]
                                     set_tooltip_text: Some(&if model.link_copied.is_some() {
                                         tr!("album-link-copied")
@@ -596,6 +599,13 @@ impl AlbumPage {
         }
         self.tracks = Tracks::Loading;
         let id = album.id.clone();
+        if crate::local::is_local(&id) {
+            let result = crate::local::library()
+                .album(&id)
+                .ok_or_else(|| qobuz::Error::UnexpectedResponse(tr!("album-local-gone")));
+            sender.input(AlbumPageMsg::Loaded { id, result });
+            return;
+        }
         let sender = sender.clone();
         self.task = Some(relm4::spawn(async move {
             let result = client.album(&id).await;
@@ -604,6 +614,13 @@ impl AlbumPage {
                 .input_sender()
                 .send(AlbumPageMsg::Loaded { id, result });
         }));
+    }
+
+    /// Whether the album is one of the user's own files.
+    fn is_local(&self) -> bool {
+        self.album
+            .as_ref()
+            .is_some_and(|album| crate::local::is_local(&album.id))
     }
 
     /// Show the grid's cover right away if it's in memory, then the large one.

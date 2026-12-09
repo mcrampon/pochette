@@ -229,10 +229,18 @@
     <string name="remove_all_downloads_detail">Les albums auront de nouveau besoin d\'une connexion pour être lus.</string>
     <!-- Hors de portée de Qobuz, avec des albums téléchargés. -->
     <string name="offline">Hors ligne</string>
-    <string name="offline_downloads">Hors ligne : vos albums téléchargés.</string>
+    <string name="offline_downloads">Hors ligne : vos albums téléchargés, et vos propres fichiers.</string>
     <string name="needs_connection">Cette page a besoin d\'une connexion à Qobuz. Vos albums téléchargés sont dans Albums.</string>
     <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
     <string name="go_offline">Passer hors ligne</string>
     <string name="go_online">Repasser en ligne</string>
     <string name="go_offline_detail">Vos albums téléchargés peuvent être écoutés hors ligne.</string>
+
+    <!-- Local files: the user's own music, in folders they pick. -->
+    <string name="local">Locaux</string>
+    <string name="local_files">Fichiers locaux</string>
+    <string name="local_files_detail">Les albums de ces dossiers, et des dossiers qu\'ils contiennent, s\'affichent parmi vos albums. Pochette lit leurs étiquettes et suit les dossiers à mesure qu\'ils changent.</string>
+    <string name="add_folder">Ajouter un dossier</string>
+    <string name="folder_not_on_phone">Choisissez un dossier du stockage du téléphone ou de sa carte : Pochette ne peut lire que ceux-là.</string>
+    <string name="music_access_denied">Pochette a besoin d\'accéder à votre musique pour la faire jouer. Vous pouvez l\'autoriser dans les paramètres de l\'appli.</string>
 </resources>

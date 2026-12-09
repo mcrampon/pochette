@@ -32,6 +32,8 @@ class PochetteApp : Application() {
                     appVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
                     // Large, and Qobuz's again once the app is back: not backed up.
                     downloadDir = noBackupFilesDir.resolve("downloads").path,
+                    // What the music folders hold, and their covers: read again if the system clears it.
+                    cacheDir = cacheDir.path,
                 ),
             )
         Language.tell(this)

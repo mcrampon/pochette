@@ -91,7 +91,7 @@ impl Playback {
         // Covers only know about the album; playing it needs its tracks.
         let id = album.id.clone();
         relm4::spawn(async move {
-            match client.album(&id).await {
+            match crate::local::album(&client, &id).await {
                 Ok(album) => player.play_album(client, album, None),
                 Err(err) => tracing::warn!("cannot load album {id} to play it: {err}"),
             }

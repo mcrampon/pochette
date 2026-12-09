@@ -25,6 +25,8 @@ pub struct Settings {
     /// How the Albums tab sorts, and whether the other way round.
     pub album_sort: Sort,
     pub album_sort_reversed: bool,
+    /// Whether the Albums tab shows only the albums of the user's own files.
+    pub album_local_only: bool,
     /// The genres picked in the Discover tab, by Qobuz id.
     pub discover_genres: Vec<u64>,
     /// The best quality to stream in.
@@ -35,6 +37,8 @@ pub struct Settings {
     pub output: Option<String>,
     /// The language to speak, as a BCP 47 tag, or the system's when `None`.
     pub language: Option<String>,
+    /// The folders of the user's own music, looked in for albums.
+    pub library_folders: Vec<PathBuf>,
 }
 
 impl Default for Settings {
@@ -47,11 +51,13 @@ impl Default for Settings {
             album_decade: None,
             album_sort: Sort::default(),
             album_sort_reversed: false,
+            album_local_only: false,
             discover_genres: Vec::new(),
             quality: Quality::default(),
             normalize: true,
             output: None,
             language: None,
+            library_folders: Vec::new(),
         }
     }
 }

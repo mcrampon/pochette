@@ -18,6 +18,8 @@ import io.github.mcrampon.pochette.core.ArtistPage
 import io.github.mcrampon.pochette.core.Discover
 import io.github.mcrampon.pochette.core.Genre
 import io.github.mcrampon.pochette.core.LibraryView
+import io.github.mcrampon.pochette.core.LocalObserver
+import io.github.mcrampon.pochette.core.isLocalAlbum
 import io.github.mcrampon.pochette.core.Lyrics
 import io.github.mcrampon.pochette.core.Period
 import io.github.mcrampon.pochette.core.Plays
@@ -58,10 +60,11 @@ sealed interface Stage {
 /** The albums downloaded, and those downloading, with how far: none while waiting, as for Wi-Fi. */
 data class Downloads(val done: Set<String> = emptySet(), val going: Map<String, Float?> = emptyMap())
 
-/** The user's albums, as the library shows them: `any` when there are some, shown or not. */
+/** The user's albums, as the library shows them: `any` when there are some, shown or not, `hasLocal` when some are from their own files. */
 data class Library(
     val albums: List<AlbumCard> = emptyList(),
     val any: Boolean = false,
+    val hasLocal: Boolean = false,
     val refreshing: Boolean = false,
     val error: String? = null,
 )
@@ -197,7 +200,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _downloads.value = _downloads.value.copy(done = core.downloadedIds().toSet())
         pages.clear()
         // Offline with none left, there's nothing to show: online again.
-        if (offline && _downloads.value.done.isEmpty()) {
+        if (offline && !anyOffline()) {
             settings.offline = false
             _stage.value = Stage.Starting
             return resume()
@@ -238,7 +241,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Show the downloads only, without asking Qobuz anything, until the user goes online: kept for next time. */
     fun goOffline() {
-        if (_downloads.value.done.isEmpty()) return
+        if (!anyOffline()) return
         settings.offline = true
         // The pages opened in the other tabs need Qobuz.
         navigation.reset()
@@ -281,8 +284,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val sync = (app as PochetteApp).sync
 
     init {
-        // Offline as the user left it, with the downloads, if they're still there.
-        if (settings.offline && sessions.load() != null && _downloads.value.done.isNotEmpty()) {
+        core.observeLocal(
+            object : LocalObserver {
+                override fun localChanged() {
+                    viewModelScope.launch { onLocalChanged() }
+                }
+            },
+        )
+        core.setLocalFolders(settings.libraryFolders)
+        // Offline as the user left it, with the downloads or their own files, if they're still there: the
+        // folders are only being read.
+        if (settings.offline && sessions.load() != null && (_downloads.value.done.isNotEmpty() || settings.libraryFolders.isNotEmpty())) {
             _stage.value = Stage.Offline
             viewModelScope.launch { reshow() }
         } else {
@@ -296,6 +308,36 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (_stage.value is Stage.SignedIn && view.sort in listOf(Sort.LAST_PLAYED, Sort.PLAY_COUNT)) reshow()
             }
         }
+    }
+
+    /** The folders of the user's own music, as paths on the phone: their albums show among the others. */
+    var libraryFolders by mutableStateOf(settings.libraryFolders)
+        private set
+
+    /** Look for albums in `folder` too, a path on the phone. */
+    fun addLibraryFolder(folder: String) {
+        if (folder in libraryFolders) return
+        changeLibraryFolders(libraryFolders + folder)
+    }
+
+    fun removeLibraryFolder(folder: String) = changeLibraryFolders(libraryFolders - folder)
+
+    private fun changeLibraryFolders(folders: List<String>) {
+        libraryFolders = folders
+        settings.libraryFolders = folders
+        core.setLocalFolders(folders)
+    }
+
+    /** Look at the folders again, as when the app comes back: what changed meanwhile may have gone unseen. */
+    fun rescanLocal() = core.rescanLocal()
+
+    /** Whether there's something to listen to offline: albums downloaded, or the user's own. */
+    private fun anyOffline(): Boolean = _downloads.value.done.isNotEmpty() || core.hasLocalAlbums()
+
+    /** The albums in the user's own files changed: show them as they are, their pages too. */
+    private suspend fun onLocalChanged() {
+        pages.keys.removeAll { isLocalAlbum(it) }
+        reshow()
     }
 
     /** Pair with a device nearby, by its id, or at an address. */
@@ -356,7 +398,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     _notice.value = err.message
                 } else {
                     // The user decides whether to go offline.
-                    _stage.value = Stage.Unreachable(err.message.orEmpty(), canGoOffline = core.downloadedIds().isNotEmpty())
+                    _stage.value = Stage.Unreachable(err.message.orEmpty(), canGoOffline = anyOffline())
                 }
             }
         }
@@ -625,9 +667,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Default) {
                 val albums = core.library(view)
                 // Whether none match, or there's none at all.
-                albums to (albums.isNotEmpty() || core.library(LibraryView("", emptyList(), emptyList(), Sort.DATE_ADDED, false, view.downloadedOnly)).isNotEmpty())
+                albums to (albums.isNotEmpty() || core.library(LibraryView("", emptyList(), emptyList(), Sort.DATE_ADDED, false, view.downloadedOnly, false)).isNotEmpty())
             }
-        _library.value = _library.value.copy(albums = albums, any = any)
+        val hasLocal = core.hasLocalAlbums()
+        _library.value = _library.value.copy(albums = albums, any = any, hasLocal = hasLocal)
+        // Only the local albums, once there are none, would show nothing.
+        if (!hasLocal && this.view.localOnly) show(this.view.copy(localOnly = false))
     }
 
     companion object {

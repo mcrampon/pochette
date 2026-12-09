@@ -88,10 +88,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // On the network while the app is in front, to sync and find devices to pair.
+    // On the network while the app is in front, to sync and find devices to pair. The music folders
+    // looked at again: what changed while the app was away may have gone unseen.
     override fun onStart() {
         super.onStart()
         (application as PochetteApp).sync.hold()
+        model.rescanLocal()
     }
 
     override fun onStop() {

@@ -98,12 +98,12 @@ class AlbumsActions(
 
 /**
  * The user's albums, as a grid of covers, searched, filtered and sorted: tap one to open it.
- * `offline`, out of Qobuz's reach: the albums downloaded, which `anyDownloaded` says there are.
+ * `offline`, out of Qobuz's reach: the albums downloaded, which `anyDownloaded` says there are, and the user's own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownloaded: Boolean, actions: AlbumsActions) {
-    val filtered = view.query.isNotBlank() || view.genres.isNotEmpty() || view.decades.isNotEmpty() || (view.downloadedOnly && !offline)
+    val filtered = view.query.isNotBlank() || view.genres.isNotEmpty() || view.decades.isNotEmpty() || (view.downloadedOnly && !offline) || view.localOnly
     val grid = rememberLazyGridState()
     // Other albums, searched, filtered or sorted otherwise: from the first.
     var shownView by remember { mutableStateOf(view) }
@@ -164,7 +164,7 @@ fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownl
                             Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(stringResource(R.string.no_matching_albums), style = MaterialTheme.typography.titleMedium)
                                 TextButton(
-                                    onClick = { actions.show(view.copy(query = "", genres = emptyList(), decades = emptyList(), downloadedOnly = false)) },
+                                    onClick = { actions.show(view.copy(query = "", genres = emptyList(), decades = emptyList(), downloadedOnly = false, localOnly = false)) },
                                     modifier = Modifier.padding(top = 8.dp),
                                 ) { Text(stringResource(R.string.clear_search_and_filters)) }
                             }
@@ -181,7 +181,7 @@ fun AlbumsScreen(library: Library, view: LibraryView, offline: Boolean, anyDownl
                         .background(MaterialTheme.colorScheme.surface),
                 ) {
                     if (offline) OfflineNote(onGoOnline = actions.goOnline)
-                    Controls(view, showDownloaded = anyDownloaded && !offline, actions)
+                    Controls(view, showDownloaded = anyDownloaded && !offline, showLocal = library.hasLocal, actions)
                 }
                 ScrollHandle(grid)
             }
@@ -249,9 +249,9 @@ private fun OfflineNote(onGoOnline: () -> Unit) {
     }
 }
 
-/** The search, the genre, decade and download filters, the latter if `showDownloaded`, and the sort. */
+/** The search, the genre, decade, download and local filters, the latter two if `showDownloaded` and `showLocal`, and the sort. */
 @Composable
-private fun Controls(view: LibraryView, showDownloaded: Boolean, actions: AlbumsActions) {
+private fun Controls(view: LibraryView, showDownloaded: Boolean, showLocal: Boolean, actions: AlbumsActions) {
     val focus = LocalFocusManager.current
     val resources = LocalResources.current
     var picking by remember { mutableStateOf<Filter?>(null) }
@@ -306,6 +306,16 @@ private fun Controls(view: LibraryView, showDownloaded: Boolean, actions: Albums
                     label = { Text(stringResource(R.string.downloaded), maxLines = 1) },
                     leadingIcon = {
                         Icon(painterResource(R.drawable.ic_download_done), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize))
+                    },
+                )
+            }
+            if (showLocal || view.localOnly) {
+                FilterChip(
+                    selected = view.localOnly,
+                    onClick = { actions.show(view.copy(localOnly = !view.localOnly)) },
+                    label = { Text(stringResource(R.string.local), maxLines = 1) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_folder), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize))
                     },
                 )
             }

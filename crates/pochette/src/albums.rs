@@ -1,5 +1,5 @@
-//! The Albums tab: the albums the user saved to their Qobuz favorites, to search, filter,
-//! sort, and play at random.
+//! The Albums tab: the albums the user saved to their Qobuz favorites, and those of their own
+//! files, to search, filter, sort, and play at random.
 
 use std::{
     cell::RefCell,
@@ -23,6 +23,7 @@ use crate::{
     favorites::Favorites,
     i18n::tr,
     library::{self, Entry, Sort, View},
+    local::is_local,
     navigation::{Destination, Navigator, NavigatorMsg},
     playback::CoverActions,
     player::Player,
@@ -56,6 +57,8 @@ pub struct AlbumsPage {
     genre_picker: Checklist,
     decade_picker: Checklist,
     sort_picker: SortPicker,
+    /// Shows only the local albums; there only when there are some.
+    local_button: gtk::ToggleButton,
     client: Option<Client>,
     player: Player,
     favorites: Favorites,
@@ -105,6 +108,10 @@ pub enum AlbumsMsg {
     },
     /// Something was played, which moves albums when sorting by plays.
     PlaysChanged,
+    /// The albums in the user's own files changed.
+    LocalChanged,
+    /// Show only the local albums, or all of them.
+    LocalOnly(bool),
 }
 
 #[derive(Debug)]
@@ -211,6 +218,16 @@ impl Component for AlbumsPage {
                         #[local_ref]
                         decade_button -> gtk::Overlay {},
                         #[local_ref]
+                        local_button -> gtk::ToggleButton {
+                            set_label: &tr!("albums-local"),
+                            set_tooltip_text: Some(&tr!("albums-local-tooltip")),
+                            #[watch]
+                            set_visible: model.has_local(),
+                            connect_toggled[sender] => move |button| {
+                                sender.input(AlbumsMsg::LocalOnly(button.is_active()));
+                            },
+                        },
+                        #[local_ref]
                         sort_button -> gtk::MenuButton {
                             set_margin_start: 6,
                         },
@@ -296,6 +313,7 @@ impl Component for AlbumsPage {
                 decades: settings.album_decades,
                 sort: settings.album_sort,
                 reversed: settings.album_sort_reversed,
+                local_only: settings.album_local_only,
                 ..View::default()
             },
             genres: Vec::new(),
@@ -307,6 +325,9 @@ impl Component for AlbumsPage {
             genre_picker: Checklist::new(&tr!("genres"), &tr!("genres-all")),
             decade_picker: Checklist::new(&tr!("decades"), &tr!("decades-all")),
             sort_picker,
+            local_button: gtk::ToggleButton::builder()
+                .active(settings.album_local_only)
+                .build(),
             client: None,
             nav: Navigator::new(player.clone(), actions.clone(), {
                 let input = sender.input_sender().clone();
@@ -326,6 +347,7 @@ impl Component for AlbumsPage {
         let genre_button = model.genre_picker.widget();
         let decade_button = model.decade_picker.widget();
         let sort_button = model.sort_picker.widget();
+        let local_button = &model.local_button;
         let widgets = view_output!();
 
         let visible = model.visible.clone();
@@ -359,6 +381,13 @@ impl Component for AlbumsPage {
             glib::ControlFlow::Continue
         });
         model.covers.attach(&widgets.scroller);
+        let mut changes = crate::local::changes();
+        let input = sender.input_sender().clone();
+        relm4::spawn(async move {
+            while changes.changed().await.is_ok() {
+                input.emit(AlbumsMsg::LocalChanged);
+            }
+        });
         ComponentParts { model, widgets }
     }
 
@@ -395,21 +424,20 @@ impl Component for AlbumsPage {
             }
             // Albums of a user who signed out meanwhile.
             AlbumsMsg::Loaded(_) if self.client.is_none() => {}
-            AlbumsMsg::Loaded(Ok(albums)) => {
-                self.task = None;
-                self.entries = albums.into_iter().map(Entry::new).collect();
-                self.favorites.reset(
-                    self.client.clone(),
-                    self.entries.iter().map(|entry| entry.album.id.clone()),
-                );
-                self.state = if self.entries.is_empty() {
-                    State::Empty
-                } else {
-                    State::Loaded
-                };
-                self.fill_filters();
-                self.fill_grid();
-                self.show_albums();
+            AlbumsMsg::Loaded(Ok(albums)) => self.favorites_loaded(albums),
+            // Until the favorites are in, they come with them.
+            AlbumsMsg::LocalChanged if matches!(self.state, State::Loading | State::Failed) => {}
+            AlbumsMsg::LocalChanged => {
+                self.entries.retain(|entry| !is_local(&entry.album.id));
+                self.add_local();
+                self.refilter();
+            }
+            AlbumsMsg::LocalOnly(local_only) => {
+                if local_only != self.view.local_only {
+                    self.view.local_only = local_only;
+                    self.save_view();
+                    self.show_albums();
+                }
             }
             AlbumsMsg::Loaded(Err(qobuz::Error::Unauthorized { .. })) => {
                 self.task = None;
@@ -477,6 +505,45 @@ impl AlbumsPage {
         self.state == State::Loaded && self.search.is_mapped()
     }
 
+    /// The user's favorites came: show them, with the local albums.
+    fn favorites_loaded(&mut self, albums: Vec<Album>) {
+        self.task = None;
+        self.entries = albums.into_iter().map(Entry::new).collect();
+        self.favorites.reset(
+            self.client.clone(),
+            self.entries.iter().map(|entry| entry.album.id.clone()),
+        );
+        self.add_local();
+        self.show_albums();
+    }
+
+    /// Add the local albums to those shown.
+    fn add_local(&mut self) {
+        self.entries
+            .extend(crate::local::library().albums().into_iter().map(Entry::new));
+        self.show_entries();
+    }
+
+    /// Whether some of the albums are from the user's own files.
+    fn has_local(&self) -> bool {
+        self.entries.iter().any(|entry| is_local(&entry.album.id))
+    }
+
+    /// Show the albums anew, as some came or went: the filters offer what they have.
+    fn show_entries(&mut self) {
+        self.state = if self.entries.is_empty() {
+            State::Empty
+        } else {
+            State::Loaded
+        };
+        // Showing only local albums, once there are none, would show nothing.
+        if !self.has_local() && self.view.local_only {
+            self.local_button.set_active(false);
+        }
+        self.fill_filters();
+        self.fill_grid();
+    }
+
     /// Sorted by plays, albums move as they're played.
     fn plays_changed(&mut self) {
         if self.view.sort.uses_plays() {
@@ -541,6 +608,7 @@ impl AlbumsPage {
                 self.search.set_text("");
                 self.genre_picker.clear();
                 self.decade_picker.clear();
+                self.local_button.set_active(false);
             }
             // Not about the view.
             _ => {}
@@ -609,17 +677,19 @@ impl AlbumsPage {
         );
     }
 
-    /// Remember the decades and order picked, for the next run.
+    /// Remember the decades, order and local filter picked, for the next run.
     fn save_view(&self) {
-        let (decades, sort, reversed) = (
+        let (decades, sort, reversed, local_only) = (
             self.view.decades.clone(),
             self.view.sort,
             self.view.reversed,
+            self.view.local_only,
         );
         Settings::update(|settings| {
             settings.album_decades = decades;
             settings.album_sort = sort;
             settings.album_sort_reversed = reversed;
+            settings.album_local_only = local_only;
         });
     }
 
@@ -706,7 +776,9 @@ impl AlbumsPage {
         }
         let sender = sender.clone();
         self.random = Some(relm4::spawn(async move {
-            sender.input(AlbumsMsg::RandomLoaded(Box::new(client.album(&id).await)));
+            sender.input(AlbumsMsg::RandomLoaded(Box::new(
+                crate::local::album(&client, &id).await,
+            )));
         }));
     }
 }

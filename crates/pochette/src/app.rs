@@ -859,7 +859,7 @@ impl App {
         };
         let player = self.player.clone();
         relm4::spawn(async move {
-            match client.album(&point.album_id).await {
+            match crate::local::album(&client, &point.album_id).await {
                 Ok(album) => player.cue(
                     client,
                     album,

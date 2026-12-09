@@ -94,3 +94,10 @@ order-most-recent-first = 从近到远
 order-least-recent-first = 从远到近
 order-most-played-first = 从多到少
 order-least-played-first = 从少到多
+
+## Local files
+
+# An album of local files whose tracks are by several artists, without an album artist.
+local-various-artists = 群星
+# An album of local files without any artist.
+local-unknown-artist = 未知艺术家

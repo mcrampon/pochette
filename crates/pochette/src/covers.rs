@@ -58,9 +58,11 @@ async fn fetch(url: &str) -> Option<gdk::Texture> {
     });
     let path = file_name(url).map(|name| fetcher.dir.join(name));
 
-    let cached = match &path {
-        Some(path) => tokio::fs::read(path).await.ok(),
-        None => None,
+    let cached = match (&path, url.strip_prefix("file://")) {
+        // A local album's, on disk already.
+        (_, Some(file)) => Some(tokio::fs::read(file).await.ok()?),
+        (Some(path), None) => tokio::fs::read(path).await.ok(),
+        (None, None) => None,
     };
     let bytes = if let Some(bytes) = cached {
         bytes
@@ -149,6 +151,11 @@ fn prune(dir: &Path, max_age: Duration, now: SystemTime) -> std::io::Result<usiz
 }
 
 fn cache_dir() -> PathBuf {
+    app_cache_dir().join("covers")
+}
+
+/// Pochette's own room in the cache.
+pub fn app_cache_dir() -> PathBuf {
     std::env::var_os("XDG_CACHE_HOME")
         .filter(|dir| !dir.is_empty())
         .map_or_else(
@@ -156,7 +163,6 @@ fn cache_dir() -> PathBuf {
             PathBuf::from,
         )
         .join("pochette")
-        .join("covers")
 }
 
 /// Where the cover at `url` is on disk, if it was downloaded.

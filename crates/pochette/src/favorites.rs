@@ -185,6 +185,11 @@ impl Heart {
             inner.button.set_visible(false);
             return;
         };
+        // The user's own: not Qobuz's to keep.
+        if crate::local::is_local(&album.id) {
+            inner.button.set_visible(false);
+            return;
+        }
         let favorite = favorites.contains(&album.id);
         inner.icon.set_filled(favorite);
         inner.button.set_visible(true);

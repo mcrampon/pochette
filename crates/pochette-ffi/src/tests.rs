@@ -67,6 +67,7 @@ fn works_offline() {
         device_name: "Test Phone".to_owned(),
         app_version: "1.0.0".to_owned(),
         download_dir: dir.join("downloads").to_string_lossy().into_owned(),
+        cache_dir: dir.join("cache").to_string_lossy().into_owned(),
     })
     .unwrap();
 

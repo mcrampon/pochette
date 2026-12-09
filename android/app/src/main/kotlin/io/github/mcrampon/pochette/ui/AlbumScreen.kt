@@ -71,6 +71,7 @@ import io.github.mcrampon.pochette.core.ago
 import io.github.mcrampon.pochette.core.playCount
 import io.github.mcrampon.pochette.core.trackDuration
 import io.github.mcrampon.pochette.core.albumLink
+import io.github.mcrampon.pochette.core.isLocalAlbum
 import io.github.mcrampon.pochette.playback.NowPlaying
 import androidx.compose.ui.res.stringResource
 
@@ -214,10 +215,12 @@ fun AlbumScreen(
                     }
                 },
                 actions = {
-                    if (card != null && card.streamable) {
+                    // The user's own files: on the phone already, and not Qobuz's to share or keep.
+                    val qobuz = card != null && !isLocalAlbum(card.id)
+                    if (qobuz && card.streamable) {
                         DownloadButton(downloadState, onDownload = { download(card) }, onCancel = actions.cancelDownload, onRemove = { removing = true })
                     }
-                    if (card != null) {
+                    if (qobuz) {
                         IconButton(onClick = { shareAlbum(context, card) }) {
                             Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share_album))
                         }
@@ -290,15 +293,16 @@ private fun Header(card: AlbumCard?, page: AlbumPage?, ours: Boolean, now: NowPl
         val kicker = listOfNotNull(page?.kind ?: stringResource(R.string.album), card?.year).joinToString(" · ").uppercase()
         Text(kicker, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(card?.title.orEmpty(), style = MaterialTheme.typography.headlineSmall)
-        // A link to the artist's page.
+        // A link to the artist's page, when Qobuz knows them: not for the user's own files.
+        val linked = card != null && card.artistId != 0uL
         Text(
             card?.artist.orEmpty(),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier =
                 Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .clickable(enabled = card != null) { card?.let { actions.openArtist(it.artistId, it.artist) } },
+                    .clickable(enabled = linked) { card?.let { actions.openArtist(it.artistId, it.artist) } },
         )
         Spacer(Modifier.height(4.dp))
         val details = listOfNotNull(card?.genre, page?.label).joinToString(" · ")

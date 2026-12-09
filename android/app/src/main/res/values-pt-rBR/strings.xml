@@ -212,10 +212,18 @@
     <string name="remove_all_downloads_detail">Os álbuns vão precisar de conexão de novo para tocar.</string>
     <!-- Fora do alcance do Qobuz, com álbuns baixados. -->
     <string name="offline">Offline</string>
-    <string name="offline_downloads">Offline: seus álbuns baixados.</string>
+    <string name="offline_downloads">Offline: seus álbuns baixados e seus próprios arquivos.</string>
     <string name="needs_connection">Isto precisa de conexão com o Qobuz. Seus álbuns baixados estão em Álbuns.</string>
     <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
     <string name="go_offline">Ficar offline</string>
     <string name="go_online">Ficar online</string>
     <string name="go_offline_detail">Seus álbuns baixados podem tocar offline.</string>
+
+    <!-- Local files: the user's own music, in folders they pick. -->
+    <string name="local">Locais</string>
+    <string name="local_files">Arquivos locais</string>
+    <string name="local_files_detail">Os álbuns destas pastas, e das pastas dentro delas, aparecem entre os seus álbuns. O Pochette lê as tags deles e acompanha as mudanças nas pastas.</string>
+    <string name="add_folder">Adicionar pasta</string>
+    <string name="folder_not_on_phone">Escolha uma pasta do armazenamento do celular ou do cartão dele: o Pochette só consegue ler essas.</string>
+    <string name="music_access_denied">O Pochette precisa de acesso às suas músicas para tocá-las. Você pode permitir isso nas configurações do app.</string>
 </resources>

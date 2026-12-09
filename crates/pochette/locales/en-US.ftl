@@ -214,3 +214,15 @@ stats-day = { $month } { $day }
 stats-bar = { $name }: { $time }
 # A genre's share of the time listened.
 stats-share = { $percent }%
+
+## Local files
+
+albums-local = Local
+albums-local-tooltip = Only the albums from your own files
+album-local-gone = This album is no longer in your music folders.
+playback-local-gone = The file is no longer in your music folders.
+settings-local = Local Files
+settings-local-detail = The albums in these folders, and in the folders inside them, show among your albums. Pochette reads their tags, and follows the folders as they change.
+settings-local-add = Add Folder…
+settings-local-remove = Remove
+settings-local-pick = Add a Folder of Music

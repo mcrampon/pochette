@@ -517,7 +517,12 @@ impl Devices {
                 .tooltip_text(tr!("devices-forget-tooltip"))
                 .build();
             forget.connect_clicked(move |_| sender.input(DevicesMsg::Forget(id.clone())));
-            self.peers.append(&row(&peer.name, Some(&detail), &forget));
+            self.peers.append(&row(
+                &peer.name,
+                gtk::pango::EllipsizeMode::End,
+                Some(&detail),
+                &forget,
+            ));
         }
     }
 
@@ -533,7 +538,12 @@ impl Devices {
                 .valign(gtk::Align::Center)
                 .build();
             pair.connect_clicked(move |_| sender.input(DevicesMsg::Pair(id.clone())));
-            self.nearby.append(&row(&device.name, None, &pair));
+            self.nearby.append(&row(
+                &device.name,
+                gtk::pango::EllipsizeMode::End,
+                None,
+                &pair,
+            ));
         }
     }
 
@@ -584,8 +594,14 @@ impl Devices {
     }
 }
 
-/// A device in a list: its name, what's going on with it, and a button.
-fn row(name: &str, detail: Option<&str>, button: &gtk::Button) -> gtk::Box {
+/// A device in a list, or a folder: its name, shortened as `ellipsize` says when too long,
+/// what's going on with it, and a button.
+pub fn row(
+    name: &str,
+    ellipsize: gtk::pango::EllipsizeMode,
+    detail: Option<&str>,
+    button: &gtk::Button,
+) -> gtk::Box {
     let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -596,7 +612,7 @@ fn row(name: &str, detail: Option<&str>, button: &gtk::Button) -> gtk::Box {
         &gtk::Label::builder()
             .label(name)
             .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .ellipsize(ellipsize)
             .css_classes(["pochette-device-name"])
             .build(),
     );

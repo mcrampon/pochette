@@ -163,6 +163,13 @@ impl Pochette {
     /// The track started playing from `stream`: Qobuz hears of it. The album is one whose
     /// page was loaded, by [`Pochette::album`].
     pub fn start_listening(&self, album_id: &str, stream: &Stream) -> Result<Arc<Listening>> {
+        // The user's own files: neither Qobuz nor the play history hear of them, for now.
+        if pochette_core::local::is_local_track(stream.track_id) {
+            return Ok(Arc::new(Listening {
+                inner: Arc::clone(&self.inner),
+                state: Mutex::new(None),
+            }));
+        }
         // Offline, a download's reports wait for Qobuz to be in reach.
         let client = if stream.local {
             self.inner.client().ok()
@@ -211,7 +218,10 @@ impl Pochette {
     pub async fn lyrics(&self, album_id: String, track_id: u64) -> Result<Lyrics> {
         let inner = Arc::clone(&self.inner);
         run(async move {
-            let known = lock(&inner.albums).get(&album_id).cloned();
+            let known = lock(&inner.albums)
+                .get(&album_id)
+                .cloned()
+                .or_else(|| inner.local.album(&album_id));
             let album = match known {
                 Some(album) => album,
                 None => inner.client()?.album(&album_id).await?,

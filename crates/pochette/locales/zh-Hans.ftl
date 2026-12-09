@@ -212,3 +212,15 @@ track-albums-only = Pochette 认为，歌曲应当留在它们的专辑里，按
 track-on-album = “{ $track }”正在《{ $album }》里等你，就在艺人安排的位置。
 track-open-album = 打开专辑
 track-cannot-load = 找不到这首曲目所在的专辑：{ $error }
+
+## Local files
+
+albums-local = 本地
+albums-local-tooltip = 只显示你自己文件中的专辑
+album-local-gone = 此专辑已不在你的音乐文件夹中。
+playback-local-gone = 此文件已不在你的音乐文件夹中。
+settings-local = 本地文件
+settings-local-detail = 这些文件夹及其子文件夹中的专辑会显示在你的专辑中。Pochette 会读取它们的标签，并跟随文件夹的变化。
+settings-local-add = 添加文件夹…
+settings-local-remove = 移除
+settings-local-pick = 添加音乐文件夹

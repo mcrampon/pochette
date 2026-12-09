@@ -1,6 +1,8 @@
 package io.github.mcrampon.pochette.ui
 
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -65,6 +68,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import io.github.mcrampon.pochette.Language
+import io.github.mcrampon.pochette.canReadMusic
+import io.github.mcrampon.pochette.folderLabel
+import io.github.mcrampon.pochette.folderPath
+import io.github.mcrampon.pochette.musicPermissions
 
 /** How often "Synced 3 minutes ago" is said again. */
 private const val CLOCK_MS = 30_000L
@@ -86,6 +93,10 @@ class SettingsActions(
     /** Whether albums play at the same loudness. */
     val normalize: () -> Boolean,
     val setNormalize: (Boolean) -> Unit,
+    /** The folders of the user's own music, as paths on the phone. */
+    val folders: () -> List<String>,
+    val addFolder: (String) -> Unit,
+    val removeFolder: (String) -> Unit,
     val background: () -> Boolean,
     val setBackground: (Boolean) -> Unit,
     val downloadQuality: () -> Quality,
@@ -183,6 +194,7 @@ fun SettingsScreen(status: SyncStatus, actions: SettingsActions) {
                     )
                 }
             }
+            item(key = "local") { LocalFiles(actions) }
             item(key = "downloads") { Downloads(actions) }
             item(key = "devices") { Section(stringResource(R.string.devices)) }
             item(key = "about") {
@@ -453,4 +465,56 @@ private fun LanguageDialog(chosen: String?, onChoose: (String?) -> Unit, onDismi
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** The folders of the user's own music, whose albums show among the others: picked once the app may read them. */
+@Composable
+private fun LocalFiles(actions: SettingsActions) {
+    val context = LocalContext.current
+    var folders by remember { mutableStateOf(actions.folders()) }
+    var problem by remember { mutableStateOf<Int?>(null) }
+    val pick =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            if (tree == null) return@rememberLauncherForActivityResult
+            val path = folderPath(context, tree)
+            if (path == null) {
+                problem = R.string.folder_not_on_phone
+            } else {
+                problem = null
+                actions.addFolder(path)
+                folders = actions.folders()
+            }
+        }
+    val ask =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (canReadMusic(context)) {
+                problem = null
+                pick.launch(null)
+            } else {
+                problem = R.string.music_access_denied
+            }
+        }
+    Column {
+        Section(stringResource(R.string.local_files))
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Dim(stringResource(R.string.local_files_detail))
+            problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        }
+        for (folder in folders) {
+            ListItem(
+                headlineContent = { Text(folderLabel(folder)) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_folder), contentDescription = null) },
+                trailingContent = {
+                    TextButton(onClick = {
+                        actions.removeFolder(folder)
+                        folders = actions.folders()
+                    }) { Text(stringResource(R.string.remove)) }
+                },
+            )
+        }
+        OutlinedButton(
+            onClick = { if (canReadMusic(context)) pick.launch(null) else ask.launch(musicPermissions) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) { Text(stringResource(R.string.add_folder)) }
+    }
 }

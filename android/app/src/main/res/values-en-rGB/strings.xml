@@ -228,10 +228,18 @@
     <string name="remove_all_downloads_detail">The albums will need a connection again to play.</string>
     <!-- Out of Qobuz's reach, with albums downloaded. -->
     <string name="offline">Offline</string>
-    <string name="offline_downloads">Offline: your downloaded albums.</string>
+    <string name="offline_downloads">Offline: your downloaded albums, and your own files.</string>
     <string name="needs_connection">This needs a connection to Qobuz. Your downloaded albums are in Albums.</string>
     <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
     <string name="go_offline">Go Offline</string>
     <string name="go_online">Go Online</string>
     <string name="go_offline_detail">Your downloaded albums can play offline.</string>
+
+    <!-- Local files: the user's own music, in folders they pick. -->
+    <string name="local">Local</string>
+    <string name="local_files">Local files</string>
+    <string name="local_files_detail">The albums in these folders, and in the folders inside them, show among your albums. Pochette reads their tags, and follows the folders as they change.</string>
+    <string name="add_folder">Add folder</string>
+    <string name="folder_not_on_phone">Pick a folder on the phone\'s storage or its card: Pochette can only read those.</string>
+    <string name="music_access_denied">Pochette needs access to your music to play it. You can allow it in the app\'s settings.</string>
 </resources>

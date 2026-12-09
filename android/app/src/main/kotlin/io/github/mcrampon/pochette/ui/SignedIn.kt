@@ -97,10 +97,12 @@ fun SignedIn(model: AppModel, offline: Boolean) {
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         val downloads by model.downloads.collectAsStateWithLifecycle()
+        val library by model.library.collectAsStateWithLifecycle()
         val menu =
             MenuActions(
                 offline = offline,
-                canGoOffline = downloads.done.isNotEmpty(),
+                // Something to listen to offline: albums downloaded, or the user's own.
+                canGoOffline = downloads.done.isNotEmpty() || library.hasLocal,
                 inSettings = navigation.inSettings,
                 goOffline = model::goOffline,
                 goOnline = model::goOnline,
@@ -260,6 +262,9 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                     dismiss = model::dismissPairing,
                     forget = model::forget,
                     normalize = { model.normalize },
+                    folders = { model.libraryFolders },
+                    addFolder = model::addLibraryFolder,
+                    removeFolder = model::removeLibraryFolder,
                     setNormalize = { model.normalize = it },
                     background = { model.syncInBackground },
                     setBackground = { model.syncInBackground = it },

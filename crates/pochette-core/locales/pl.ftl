@@ -173,3 +173,10 @@ order-most-recent-first = Od ostatnio odtwarzanych
 order-least-recent-first = Od najdawniej odtwarzanych
 order-most-played-first = Od najczęściej odtwarzanych
 order-least-played-first = Od najrzadziej odtwarzanych
+
+## Local files
+
+# An album of local files whose tracks are by several artists, without an album artist.
+local-various-artists = Różni wykonawcy
+# An album of local files without any artist.
+local-unknown-artist = Nieznany wykonawca

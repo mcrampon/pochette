@@ -27,6 +27,7 @@ use tokio::{
 use crate::{
     history::{AlbumRecord, Listen, Log},
     i18n::tr,
+    local::is_local_track,
 };
 
 /// Within this much of a track's start, "previous" goes to the previous track rather than
@@ -594,7 +595,7 @@ impl Actor {
             self.publish(State::Stopped, None);
             return;
         };
-        let track_id = track.id;
+        let track = track.clone();
         self.forget_next();
         self.current = Some(index);
         self.quality = None;
@@ -602,7 +603,7 @@ impl Actor {
         self.wants_playing = true;
         self.publish(State::Loading, None);
 
-        match client.file_url(track_id, self.best_quality).await {
+        match file_url(&client, &track, self.best_quality).await {
             Ok(file) => {
                 let _ = self.playbin.set_state(gst::State::Null);
                 self.playbin.set_property("uri", &file.url);
@@ -889,7 +890,11 @@ impl Actor {
                 .listening
                 .as_ref()
                 .is_some_and(|listening| listening.index == started.index);
-        if !same {
+        // The user's own files: neither Qobuz nor the play history hear of them, for now.
+        let local = is_local_track(track.id);
+        if local {
+            self.end_listening();
+        } else if !same {
             self.end_listening();
             self.listening = Some(Listening {
                 index: started.index,
@@ -903,7 +908,7 @@ impl Actor {
         } else {
             crate::format::audio_quality(started.file.bit_depth, started.file.sampling_rate)
         };
-        if let Some(client) = &self.client {
+        if let Some(client) = self.client.as_ref().filter(|_| !local) {
             self.report = Some(Report::start(client.clone(), track, &started.file));
         }
         // Paused when its stream changed while paused.
@@ -924,10 +929,10 @@ impl Actor {
         let (Some(client), Some(track)) = (self.client.clone(), self.queue.get(index)) else {
             return;
         };
-        let track_id = track.id;
+        let track = track.clone();
         let (upcoming, quality) = (self.upcoming.clone(), self.best_quality);
         self.prefetch = Some(relm4::spawn(async move {
-            match client.file_url(track_id, quality).await {
+            match file_url(&client, &track, quality).await {
                 Ok(file) => {
                     if let Ok(mut upcoming) = upcoming.lock() {
                         *upcoming = Some(Upcoming::new(index, file));
@@ -1067,6 +1072,17 @@ impl Report {
         self.sending
             .extend(self.inner.take_sending().into_iter().map(relm4::spawn));
     }
+}
+
+/// Where `track` streams from, in `quality` at best: Qobuz says, or for one of the user's own
+/// files, its address.
+async fn file_url(client: &Client, track: &Track, quality: Quality) -> qobuz::Result<FileUrl> {
+    if !is_local_track(track.id) {
+        return client.file_url(track.id, quality).await;
+    }
+    crate::local::library()
+        .stream(track.id)
+        .ok_or_else(|| qobuz::Error::UnexpectedResponse(tr!("playback-local-gone")))
 }
 
 #[cfg(test)]

@@ -31,8 +31,8 @@ private const val FRESH_FOR_MS = 30 * 60 * 1000L
 
 /**
  * Where each track streams from, asked of Qobuz when the player opens it, not when it's
- * queued: an address fetched before a long pause would have expired. A track downloaded
- * plays from its file.
+ * queued: an address fetched before a long pause would have expired. A track downloaded, or
+ * from the user's own files, plays from its file.
  */
 @UnstableApi
 class Streams(private val core: Pochette, private val quality: () -> Quality) : ResolvingDataSource.Resolver {
@@ -60,8 +60,8 @@ class Streams(private val core: Pochette, private val quality: () -> Quality) : 
     }
 
     private fun fresh(trackId: ULong): Stream {
-        // Downloaded, it plays from its file, offline too.
-        core.downloadedStream(trackId)?.let {
+        // Downloaded, or the user's own, it plays from its file, offline too.
+        (core.localStream(trackId) ?: core.downloadedStream(trackId))?.let {
             fetched[trackId] = Fetched(it, SystemClock.elapsedRealtime())
             return it
         }

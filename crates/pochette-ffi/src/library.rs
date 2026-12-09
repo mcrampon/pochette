@@ -7,7 +7,7 @@ use qobuz::models::Album;
 
 use crate::{
     AlbumCard, AlbumList, AlbumPage, ArtistCard, ArtistPage, Discover, Genre, Pochette,
-    ReleaseKind, Result, Section, downloads::with_local_cover, lock, run,
+    PochetteError, ReleaseKind, Result, Section, downloads::with_local_cover, lock, run,
 };
 
 /// The orders the albums can go in.
@@ -50,6 +50,8 @@ pub struct LibraryView {
     /// Only the albums downloaded, as offline: those of the user's albums, and those no
     /// longer among them.
     pub downloaded_only: bool,
+    /// Only the albums from the user's own files.
+    pub local_only: bool,
 }
 
 impl From<LibraryView> for View {
@@ -60,6 +62,7 @@ impl From<LibraryView> for View {
             decades: view.decades,
             sort: view.sort.into(),
             reversed: view.reversed,
+            local_only: view.local_only,
         }
     }
 }
@@ -152,9 +155,18 @@ impl Pochette {
     pub async fn album(&self, id: String) -> Result<AlbumPage> {
         let inner = Arc::clone(&self.inner);
         run(async move {
-            // Downloaded, it's there, offline too.
-            let album = match inner.downloads.album(&id) {
+            // Downloaded, or the user's own, it's there, offline too.
+            let album = match inner
+                .downloads
+                .album(&id)
+                .or_else(|| inner.local.album(&id))
+            {
                 Some(album) => album,
+                None if pochette_core::local::is_local(&id) => {
+                    return Err(PochetteError::Failed {
+                        message: format!("Album {id} is no longer in the music folders"),
+                    });
+                }
                 None => inner.client()?.album(&id).await?,
             };
             let plays = inner.plays().history().album(&id);
@@ -278,8 +290,10 @@ impl Pochette {
     /// The favorites, as the library sorts and filters them.
     fn entries(&self, downloaded_only: bool) -> Vec<Entry> {
         let favorites: Vec<Album> = lock(&self.inner.favorites).clone();
+        // On the phone, offline too.
+        let local = self.inner.local.albums().into_iter().map(Entry::new);
         if !downloaded_only {
-            return favorites.into_iter().map(Entry::new).collect();
+            return favorites.into_iter().map(Entry::new).chain(local).collect();
         }
         self.inner
             .downloads
@@ -300,6 +314,7 @@ impl Pochette {
                     });
                 Entry::new(album)
             })
+            .chain(local)
             .collect()
     }
 }

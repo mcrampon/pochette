@@ -46,6 +46,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(DOWNLOAD_ON_MOBILE_DATA, false)
         set(value) = prefs.edit { putBoolean(DOWNLOAD_ON_MOBILE_DATA, value) }
 
+    /** The folders of the user's own music, as paths on the phone, looked in for albums. */
+    var libraryFolders: List<String>
+        get() = prefs.getString(LIBRARY_FOLDERS, null).orEmpty().split('\n').filter { it.isNotEmpty() }
+        set(value) = prefs.edit { putString(LIBRARY_FOLDERS, value.joinToString("\n")) }
+
     /** Whether the user went offline, to the downloads: the app opens so until they go online. */
     var offline: Boolean
         get() = prefs.getBoolean(OFFLINE, false)
@@ -61,6 +66,7 @@ class Settings(context: Context) {
                 sort = prefs.getString(LIBRARY_SORT, null)?.let { saved -> Sort.entries.find { it.name == saved } } ?: Sort.DATE_ADDED,
                 reversed = prefs.getBoolean(LIBRARY_REVERSED, false),
                 downloadedOnly = prefs.getBoolean(LIBRARY_DOWNLOADED_ONLY, false),
+                localOnly = prefs.getBoolean(LIBRARY_LOCAL_ONLY, false),
             )
         set(value) =
             prefs.edit {
@@ -69,6 +75,7 @@ class Settings(context: Context) {
                 putString(LIBRARY_SORT, value.sort.name)
                 putBoolean(LIBRARY_REVERSED, value.reversed)
                 putBoolean(LIBRARY_DOWNLOADED_ONLY, value.downloadedOnly)
+                putBoolean(LIBRARY_LOCAL_ONLY, value.localOnly)
             }
 
     /** Call `action` when the quality changes: keep what this returns for as long as it should be called. */
@@ -92,6 +99,8 @@ class Settings(context: Context) {
         const val LIBRARY_SORT = "library_sort"
         const val LIBRARY_REVERSED = "library_reversed"
         const val LIBRARY_DOWNLOADED_ONLY = "library_downloaded_only"
+        const val LIBRARY_LOCAL_ONLY = "library_local_only"
+        const val LIBRARY_FOLDERS = "library_folders"
         const val DOWNLOAD_QUALITY = "download_quality"
         const val DOWNLOAD_ON_MOBILE_DATA = "download_on_mobile_data"
         const val OFFLINE = "offline"

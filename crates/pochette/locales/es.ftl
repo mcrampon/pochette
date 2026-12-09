@@ -202,3 +202,15 @@ track-albums-only = Pochette cree que las canciones pertenecen a sus álbumes, e
 track-on-album = «{ $track }» te espera en { $album }, justo donde la dejó el artista.
 track-open-album = Abrir el álbum
 track-cannot-load = No se encuentra el álbum de esta pista: { $error }
+
+## Local files
+
+albums-local = Locales
+albums-local-tooltip = Solo los álbumes de tus propios archivos
+album-local-gone = Este álbum ya no está en tus carpetas de música.
+playback-local-gone = El archivo ya no está en tus carpetas de música.
+settings-local = Archivos locales
+settings-local-detail = Los álbumes de estas carpetas, y de las carpetas que contienen, aparecen entre tus álbumes. Pochette lee sus etiquetas y sigue los cambios de las carpetas.
+settings-local-add = Añadir carpeta…
+settings-local-remove = Quitar
+settings-local-pick = Añadir una carpeta de música

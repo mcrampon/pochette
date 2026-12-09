@@ -142,6 +142,8 @@ pub struct View {
     pub sort: Sort,
     /// The other way round from the sort's natural order.
     pub reversed: bool,
+    /// Only the albums from the user's own files.
+    pub local_only: bool,
 }
 
 impl View {
@@ -165,6 +167,7 @@ impl View {
                         .decade
                         .is_some_and(|decade| self.decades.contains(&decade))
             })
+            .filter(|entry| !self.local_only || crate::local::is_local(&entry.album.id))
             .collect();
         self.sort(&mut shown, history);
         shown
@@ -189,7 +192,10 @@ impl View {
     /// Whether anything hides some of the albums.
     #[must_use]
     pub fn is_filtered(&self) -> bool {
-        !self.query.trim().is_empty() || !self.genres.is_empty() || !self.decades.is_empty()
+        !self.query.trim().is_empty()
+            || !self.genres.is_empty()
+            || !self.decades.is_empty()
+            || self.local_only
     }
 
     /// How the order reads: "Newest First", "A to Z"…
@@ -269,6 +275,21 @@ mod tests {
             .iter()
             .map(|entry| entry.album.title.clone())
             .collect()
+    }
+
+    #[test]
+    fn shows_only_the_local_albums_when_asked() {
+        let mut library = library();
+        library.push(album("local-00ab", "Someone", "Rock", "2001-01-01", 5));
+        let view = View {
+            local_only: true,
+            ..View::default()
+        };
+        assert!(view.is_filtered());
+        assert_eq!(
+            titles(&view.apply(&library, &History::default())),
+            ["local-00ab"]
+        );
     }
 
     #[test]

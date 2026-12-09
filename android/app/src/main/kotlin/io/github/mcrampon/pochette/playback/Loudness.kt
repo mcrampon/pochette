@@ -4,6 +4,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlin.math.log10
 import kotlin.math.roundToInt
@@ -18,6 +19,7 @@ const val GAIN_EXTRA = "gain"
  * Turning down is the player's volume. Turning up, which a peak allows only so far, is Android's loudness
  * enhancer: Media3 leaves its own audio processors out for hi-res tracks, decoded to floats.
  */
+@UnstableApi
 class Loudness(private val player: ExoPlayer, private val enabled: () -> Boolean) : Player.Listener {
     private var enhancer: LoudnessEnhancer? = null
 

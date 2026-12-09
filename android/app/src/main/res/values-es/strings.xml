@@ -227,10 +227,18 @@
     <string name="remove_all_downloads_question">¿Quitar todas las descargas?</string>
     <string name="remove_all_downloads_detail">Los álbumes volverán a necesitar conexión para reproducirse.</string>
     <string name="offline">Sin conexión</string>
-    <string name="offline_downloads">Sin conexión: tus álbumes descargados.</string>
+    <string name="offline_downloads">Sin conexión: tus álbumes descargados y tus propios archivos.</string>
     <string name="needs_connection">Esto necesita conexión con Qobuz. Tus álbumes descargados están en la pestaña Álbumes.</string>
     <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
     <string name="go_offline">Usar sin conexión</string>
     <string name="go_online">Volver a conectarse</string>
     <string name="go_offline_detail">Tus álbumes descargados se pueden escuchar sin conexión.</string>
+
+    <!-- Local files: the user's own music, in folders they pick. -->
+    <string name="local">Locales</string>
+    <string name="local_files">Archivos locales</string>
+    <string name="local_files_detail">Los álbumes de estas carpetas, y de las carpetas que contienen, aparecen entre tus álbumes. Pochette lee sus etiquetas y sigue los cambios de las carpetas.</string>
+    <string name="add_folder">Añadir carpeta</string>
+    <string name="folder_not_on_phone">Elige una carpeta del almacenamiento del teléfono o de su tarjeta: Pochette solo puede leer esas.</string>
+    <string name="music_access_denied">Pochette necesita acceder a tu música para reproducirla. Puedes permitirlo en los ajustes de la app.</string>
 </resources>

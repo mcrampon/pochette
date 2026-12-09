@@ -226,10 +226,18 @@
     <string name="remove_all_downloads_question">Alle Downloads entfernen?</string>
     <string name="remove_all_downloads_detail">Die Alben brauchen zum Abspielen dann wieder eine Verbindung.</string>
     <string name="offline">Offline</string>
-    <string name="offline_downloads">Offline: deine heruntergeladenen Alben.</string>
+    <string name="offline_downloads">Offline: deine heruntergeladenen Alben und deine eigenen Dateien.</string>
     <string name="needs_connection">Dafür ist eine Verbindung zu Qobuz nötig. Deine heruntergeladenen Alben findest du im Tab „Alben“.</string>
     <!-- In the menu, and when Qobuz can't be reached at the start, with albums downloaded. -->
     <string name="go_offline">Offline gehen</string>
     <string name="go_online">Online gehen</string>
     <string name="go_offline_detail">Deine heruntergeladenen Alben kannst du auch offline hören.</string>
+
+    <!-- Local files: the user's own music, in folders they pick. -->
+    <string name="local">Lokal</string>
+    <string name="local_files">Lokale Dateien</string>
+    <string name="local_files_detail">Die Alben in diesen Ordnern und ihren Unterordnern erscheinen bei deinen Alben. Pochette liest ihre Tags und folgt den Ordnern, wenn sie sich ändern.</string>
+    <string name="add_folder">Ordner hinzufügen</string>
+    <string name="folder_not_on_phone">Wähle einen Ordner im Speicher des Telefons oder auf seiner Karte: Nur diese kann Pochette lesen.</string>
+    <string name="music_access_denied">Pochette braucht Zugriff auf deine Musik, um sie abzuspielen. Du kannst ihn in den Einstellungen der App erlauben.</string>
 </resources>

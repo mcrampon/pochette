@@ -17,6 +17,7 @@ mod discover;
 mod favorites;
 mod i18n;
 mod icon_label;
+mod local;
 mod lyrics_view;
 mod mpris;
 mod navigation;

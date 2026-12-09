@@ -9,6 +9,7 @@ mod downloads;
 mod error;
 mod library;
 mod link;
+mod local;
 mod playback;
 mod records;
 mod session;
@@ -55,6 +56,8 @@ pub struct Config {
     pub app_version: String,
     /// Where downloaded albums go: room that isn't backed up.
     pub download_dir: String,
+    /// Where what the app can find again goes: what the music folders hold, their covers.
+    pub cache_dir: String,
 }
 
 /// Pochette, as the Android app sees it. Create one, for the whole app.
@@ -77,6 +80,9 @@ pub(crate) struct Inner {
     engine: Result<Engine, String>,
     sync: sync::State,
     downloads: pochette_core::downloads::Downloads,
+    /// The albums in the user's own files, and who hears of their changes.
+    local: pochette_core::local::LocalLibrary,
+    local_observer: local::LocalObservers,
 }
 
 #[uniffi::export]
@@ -93,6 +99,11 @@ impl Pochette {
             device_name: config.device_name,
         });
         let http = http_client(&config.app_version)?;
+        let local_observer = local::LocalObservers::default();
+        let local = local::library(
+            PathBuf::from(&config.cache_dir).join("local"),
+            local_observer.clone(),
+        );
         let engine = Engine::new();
         if let Err(err) = &engine {
             tracing::warn!("cannot sync: {err}");
@@ -110,6 +121,8 @@ impl Pochette {
                 downloads: pochette_core::downloads::Downloads::new(PathBuf::from(
                     &config.download_dir,
                 )),
+                local,
+                local_observer,
             }),
         }))
     }
