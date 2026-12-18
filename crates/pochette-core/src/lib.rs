@@ -28,6 +28,8 @@ pub struct Platform {
     pub data_dir: PathBuf,
     /// What stays on this device: its sync key, the devices it's paired with.
     pub state_dir: PathBuf,
+    /// What can be made again: what the library folders hold, the other devices' albums.
+    pub cache_dir: PathBuf,
     /// What the device is called, to the others.
     pub device_name: String,
     /// The device's name, as it can be in a file name: letters, digits, `-` and `_`.

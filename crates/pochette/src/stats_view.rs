@@ -370,7 +370,10 @@ impl StatsView {
                     format::play_count(*plays),
                     format::listening_time(*time)
                 );
-                Some((Rc::new(album.to_album()?), caption))
+                Some((
+                    Rc::new(crate::local::with_cover(album.to_album()?)),
+                    caption,
+                ))
             })
             .collect();
         if !self.albums.is_empty() {
@@ -659,19 +662,23 @@ fn top_artists(summary: &Summary, sender: &ComponentSender<StatsView>) -> gtk::B
                 .css_classes(["dim-label", "pochette-numeric"])
                 .build(),
         );
-        list.append(
-            &gtk::ListBoxRow::builder()
-                .child(&row)
-                .cursor(&gtk::gdk::Cursor::from_name("pointer", None).expect("a pointer cursor"))
-                .build(),
-        );
+        // Those of the user's own files have no page.
+        let linked = artist.id != 0;
+        let item = gtk::ListBoxRow::builder()
+            .child(&row)
+            .activatable(linked)
+            .build();
+        if linked {
+            item.set_cursor_from_name(Some("pointer"));
+        }
+        list.append(&item);
     }
     let sender = sender.clone();
     list.connect_row_activated(move |_, row| {
         let artist = usize::try_from(row.index())
             .ok()
             .and_then(|index| artists.get(index));
-        if let Some((artist, _)) = artist {
+        if let Some((artist, _)) = artist.filter(|(artist, _)| artist.id != 0) {
             sender.input(StatsViewMsg::OpenArtist(artist.id, artist.name.clone()));
         }
     });

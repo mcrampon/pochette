@@ -24,9 +24,9 @@ finish-args:
   - --socket=pulseaudio
   # The media controls: the name mpris.rs takes.
   - --own-name=org.mpris.MediaPlayer2.Pochette
-  # The user's own music, to play: the Music folder, watched as it changes. Folders
-  # elsewhere come through the folder picker, which lets Pochette read them.
-  - --filesystem=xdg-music:ro
+  # The user's own music, to play: the Music folder, watched as it changes, where albums
+  # from their other devices go too. Folders elsewhere come through the folder picker.
+  - --filesystem=xdg-music
 
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin

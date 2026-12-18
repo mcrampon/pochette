@@ -116,4 +116,16 @@ impl Bus {
     fn sync_now(&self) {
         self.0.sync_now();
     }
+
+    /// Fetch album `album` from device `peer` into the library folder `library`: the status
+    /// says how it goes.
+    fn fetch(&self, peer: String, album: String, library: String) {
+        self.0
+            .start_fetch(peer, album, std::path::PathBuf::from(library));
+    }
+
+    /// Stop fetching album `album`, or forget it was.
+    fn dismiss_fetch(&self, album: &str) {
+        self.0.dismiss_fetch(album);
+    }
 }

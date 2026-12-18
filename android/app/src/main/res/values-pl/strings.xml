@@ -240,4 +240,8 @@
     <string name="add_folder">Dodaj folder</string>
     <string name="folder_not_on_phone">Wybierz folder w pamięci telefonu lub na jego karcie: tylko takie Pochette może odczytać.</string>
     <string name="music_access_denied">Pochette potrzebuje dostępu do muzyki, aby ją odtwarzać. Można na to zezwolić w ustawieniach aplikacji.</string>
+    <string name="on_device">Na urządzeniu %1$s</string>
+    <string name="fetch_where">Gdzie go zapisać?</string>
+    <string name="fetch_where_detail">Albumy z innych urządzeń trafiają do jednego z folderów biblioteki.</string>
+    <string name="fetch_no_folder">Najpierw dodaj folder do biblioteki w ustawieniach: tam trafiają albumy z innych urządzeń.</string>
 </resources>

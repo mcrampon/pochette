@@ -343,7 +343,8 @@ private fun Artists(stats: Stats, open: (ArtistStat) -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { open(artist) }
+                    // Those of the user's own files have no page.
+                    .clickable(enabled = artist.id != 0uL) { open(artist) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

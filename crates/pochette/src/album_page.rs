@@ -1,6 +1,6 @@
 //! An album's page: its cover and details, its tracks, then its review.
 
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use qobuz::{
     Client,
@@ -34,6 +34,9 @@ const COVER_SIZE: i32 = 280;
 /// How long the share button says the link was copied.
 const LINK_COPIED_FOR: Duration = Duration::from_secs(2);
 
+/// How often to see how fetching an album goes.
+const FETCH_TICK: Duration = Duration::from_millis(500);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tracks {
     Loading,
@@ -62,10 +65,36 @@ pub struct AlbumPage {
     /// one's end stops saying it.
     link_copied: Option<u32>,
     copies: u32,
+    /// The device the album is on, by id and name, when it's on another and not here.
+    remote: Option<(String, String)>,
+    fetching: Fetching,
+    /// Follows the fetch, while it goes.
+    fetch_task: Option<JoinHandle<()>>,
+}
+
+/// How fetching the album from another device goes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fetching {
+    No,
+    /// How much is here, from 0 to 1.
+    Going(f32),
+    /// All here, until the library finds it.
+    Arrived,
+    Failed(String),
 }
 
 #[derive(Debug)]
 pub enum AlbumPageMsg {
+    /// Fetch the album from the device it's on, into a library folder: asking which, if
+    /// there are several.
+    Fetch,
+    /// Fetch it into this library folder.
+    FetchInto(PathBuf),
+    Fetching(Fetching),
+    /// Stop fetching the album, and remove what came of it.
+    CancelFetch,
+    /// The local albums changed: the album may be here now.
+    LocalChanged,
     /// Show `album`, as much as is known of it, then load the rest.
     Show {
         client: Client,
@@ -169,9 +198,51 @@ impl Component for AlbumPage {
                                 set_halign: gtk::Align::Start,
                                 set_margin_bottom: 12,
 
+                                // On another device: fetched first.
                                 gtk::Button {
                                     add_css_class: "suggested-action",
                                     add_css_class: "pochette-play",
+                                    #[watch]
+                                    set_visible: model.remote.is_some() && !matches!(model.fetching, Fetching::Going(_) | Fetching::Arrived),
+                                    connect_clicked => AlbumPageMsg::Fetch,
+
+                                    gtk::Box {
+                                        set_spacing: 8,
+
+                                        gtk::Image {
+                                            set_icon_name: Some("folder-download-symbolic"),
+                                        },
+                                        gtk::Label {
+                                            set_label: &tr!("album-fetch"),
+                                        },
+                                    },
+                                },
+                                gtk::ProgressBar {
+                                    set_valign: gtk::Align::Center,
+                                    set_width_request: 160,
+                                    #[watch]
+                                    set_visible: matches!(model.fetching, Fetching::Going(_) | Fetching::Arrived),
+                                    #[watch]
+                                    set_fraction: match model.fetching {
+                                        Fetching::Going(fraction) => f64::from(fraction),
+                                        _ => 1.0,
+                                    },
+                                },
+                                gtk::Button {
+                                    set_icon_name: "window-close-symbolic",
+                                    set_tooltip_text: Some(&tr!("album-fetch-cancel")),
+                                    set_valign: gtk::Align::Center,
+                                    add_css_class: "flat",
+                                    add_css_class: "circular",
+                                    #[watch]
+                                    set_visible: matches!(model.fetching, Fetching::Going(_)),
+                                    connect_clicked => AlbumPageMsg::CancelFetch,
+                                },
+                                gtk::Button {
+                                    add_css_class: "suggested-action",
+                                    add_css_class: "pochette-play",
+                                    #[watch]
+                                    set_visible: model.remote.is_none(),
                                     #[watch]
                                     set_sensitive: model.can_play(),
                                     connect_clicked => AlbumPageMsg::PlayPressed,
@@ -229,6 +300,24 @@ impl Component for AlbumPage {
                                 set_xalign: 0.0,
                                 set_wrap: true,
                                 add_css_class: "error",
+                            },
+                            gtk::Label {
+                                #[watch]
+                                set_label: &model.fetch_error(),
+                                #[watch]
+                                set_visible: !model.fetch_error().is_empty(),
+                                set_xalign: 0.0,
+                                set_wrap: true,
+                                add_css_class: "error",
+                            },
+                            gtk::Label {
+                                #[watch]
+                                set_label: &model.remote.as_ref().map(|(_, device)| tr!("album-on-device", device = device.as_str())).unwrap_or_default(),
+                                #[watch]
+                                set_visible: model.remote.is_some(),
+                                set_xalign: 0.0,
+                                set_wrap: true,
+                                add_css_class: "dim-label",
                             },
                             gtk::Label {
                                 #[watch]
@@ -408,7 +497,18 @@ impl Component for AlbumPage {
             player,
             link_copied: None,
             copies: 0,
+            remote: None,
+            fetching: Fetching::No,
+            fetch_task: None,
         };
+        let mut changes = crate::local::changes();
+        let input = sender.input_sender().clone();
+        relm4::spawn_local(async move {
+            // Until the page closes.
+            while changes.changed().await.is_ok() && input.send(AlbumPageMsg::LocalChanged).is_ok()
+            {
+            }
+        });
         // Framed: alone, the picture asks for its image's size, and grows toward it when the
         // page is shorter than the window.
         let cover_box = &with_heart(
@@ -432,18 +532,12 @@ impl Component for AlbumPage {
                 self.load(&sender);
             }
             AlbumPageMsg::Retry => self.load(&sender),
-            AlbumPageMsg::CopyLink => {
-                if let Some(album) = &self.album {
-                    root.clipboard()
-                        .set_text(&pochette_core::album_link(&album.id));
-                    self.copies += 1;
-                    self.link_copied = Some(self.copies);
-                    let (input, copy) = (sender.input_sender().clone(), self.copies);
-                    glib::timeout_add_local_once(LINK_COPIED_FOR, move || {
-                        let _ = input.send(AlbumPageMsg::LinkCopiedShown(copy));
-                    });
-                }
-            }
+            AlbumPageMsg::Fetch
+            | AlbumPageMsg::FetchInto(_)
+            | AlbumPageMsg::Fetching(_)
+            | AlbumPageMsg::CancelFetch
+            | AlbumPageMsg::LocalChanged => self.update_fetch(msg, &sender, root),
+            AlbumPageMsg::CopyLink => self.copy_link(root, &sender),
             AlbumPageMsg::LinkCopiedShown(copy) => {
                 if self.link_copied == Some(copy) {
                     self.link_copied = None;
@@ -599,10 +693,25 @@ impl AlbumPage {
         }
         self.tracks = Tracks::Loading;
         let id = album.id.clone();
+        self.remote = None;
+        if !crate::local::is_local(&id) {
+            self.stop_fetching();
+        }
         if crate::local::is_local(&id) {
-            let result = crate::local::library()
-                .album(&id)
-                .ok_or_else(|| qobuz::Error::UnexpectedResponse(tr!("album-local-gone")));
+            let result = match crate::local::library().album(&id) {
+                Some(album) => Ok(album),
+                None => crate::local::remote(&id)
+                    .map(|remote| {
+                        self.remote = Some((remote.device_id, remote.device));
+                        remote.album
+                    })
+                    .ok_or_else(|| qobuz::Error::UnexpectedResponse(tr!("album-local-gone"))),
+            };
+            if self.remote.is_some() {
+                self.follow_fetch(None, sender);
+            } else {
+                self.stop_fetching();
+            }
             sender.input(AlbumPageMsg::Loaded { id, result });
             return;
         }
@@ -614,6 +723,227 @@ impl AlbumPage {
                 .input_sender()
                 .send(AlbumPageMsg::Loaded { id, result });
         }));
+    }
+
+    /// Fetch the album into one of the library folders: the one there is, or the one the
+    /// user picks.
+    /// Copy the album's link, and say so for a moment.
+    fn copy_link(&mut self, root: &gtk::ScrolledWindow, sender: &ComponentSender<Self>) {
+        if let Some(album) = &self.album {
+            root.clipboard()
+                .set_text(&pochette_core::album_link(&album.id));
+            self.copies += 1;
+            self.link_copied = Some(self.copies);
+            let (input, copy) = (sender.input_sender().clone(), self.copies);
+            glib::timeout_add_local_once(LINK_COPIED_FOR, move || {
+                let _ = input.send(AlbumPageMsg::LinkCopiedShown(copy));
+            });
+        }
+    }
+
+    /// Fetching the album from another device: see [`AlbumPageMsg::Fetch`].
+    fn update_fetch(
+        &mut self,
+        msg: AlbumPageMsg,
+        sender: &ComponentSender<Self>,
+        root: &gtk::ScrolledWindow,
+    ) {
+        match msg {
+            AlbumPageMsg::Fetch => Self::pick_library_folder(root, sender),
+            AlbumPageMsg::FetchInto(folder) => self.fetch(folder, sender),
+            AlbumPageMsg::Fetching(fetching) => self.fetching = fetching,
+            AlbumPageMsg::CancelFetch => {
+                self.stop_fetching();
+                if let Some(album) = &self.album {
+                    let id = album.id.clone();
+                    relm4::spawn(async move {
+                        let cancelled = async {
+                            crate::sync::client::Client::connect()
+                                .await?
+                                .dismiss_fetch(&id)
+                                .await
+                        };
+                        if let Err(err) = cancelled.await {
+                            tracing::warn!("cannot stop fetching album {id}: {err}");
+                        }
+                    });
+                }
+            }
+            AlbumPageMsg::LocalChanged => {
+                // Fetched, or there by other means.
+                let arrived = self.remote.is_some()
+                    && self
+                        .album
+                        .as_ref()
+                        .is_some_and(|album| crate::local::library().album(&album.id).is_some());
+                if arrived {
+                    self.load(sender);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn pick_library_folder(root: &gtk::ScrolledWindow, sender: &ComponentSender<Self>) {
+        let folders = crate::settings::Settings::load().library_folders;
+        let Some(first) = folders.first() else {
+            sender.input(AlbumPageMsg::Fetching(Fetching::Failed(tr!(
+                "album-fetch-no-folder"
+            ))));
+            return;
+        };
+        if folders.len() == 1 {
+            sender.input(AlbumPageMsg::FetchInto(first.clone()));
+            return;
+        }
+        // A list, one above the other: side by side, as buttons, long paths wouldn't fit.
+        let dialog = gtk::Window::builder()
+            .title(tr!("album-fetch-where"))
+            .modal(true)
+            .resizable(false)
+            .default_width(440)
+            .build();
+        dialog.set_transient_for(root.root().and_downcast::<gtk::Window>().as_ref());
+        let content = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .margin_top(24)
+            .margin_bottom(24)
+            .margin_start(24)
+            .margin_end(24)
+            .build();
+        content.append(
+            &gtk::Label::builder()
+                .label(tr!("album-fetch-where-detail"))
+                .wrap(true)
+                .xalign(0.0)
+                .build(),
+        );
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        for folder in &folders {
+            list.append(
+                &gtk::Label::builder()
+                    .label(crate::settings_page::display(folder))
+                    .tooltip_text(folder.display().to_string())
+                    .ellipsize(pango::EllipsizeMode::Middle)
+                    .xalign(0.0)
+                    .margin_top(10)
+                    .margin_bottom(10)
+                    .margin_start(12)
+                    .margin_end(12)
+                    .build(),
+            );
+        }
+        content.append(&list);
+        let cancel = gtk::Button::builder()
+            .label(tr!("album-fetch-cancel"))
+            .halign(gtk::Align::End)
+            .build();
+        content.append(&cancel);
+        dialog.set_child(Some(&content));
+        let sender = sender.clone();
+        list.connect_row_activated(glib::clone!(
+            #[weak]
+            dialog,
+            move |_, row| {
+                let folder = usize::try_from(row.index())
+                    .ok()
+                    .and_then(|index| folders.get(index));
+                if let Some(folder) = folder {
+                    sender.input(AlbumPageMsg::FetchInto(folder.clone()));
+                }
+                dialog.close();
+            }
+        ));
+        cancel.connect_clicked(glib::clone!(
+            #[weak]
+            dialog,
+            move |_| dialog.close()
+        ));
+        dialog.present();
+    }
+
+    /// Have the sync service fetch the album into `folder`, and follow how it goes.
+    fn fetch(&mut self, folder: PathBuf, sender: &ComponentSender<Self>) {
+        let Some((device, _)) = self.remote.clone() else {
+            return;
+        };
+        self.follow_fetch(Some((device, folder)), sender);
+    }
+
+    /// Follow how fetching the album goes, once `start`ed from a device into a folder, if
+    /// asked: else, only if it's being fetched.
+    fn follow_fetch(&mut self, start: Option<(String, PathBuf)>, sender: &ComponentSender<Self>) {
+        let Some(id) = self.album.as_ref().map(|album| album.id.clone()) else {
+            return;
+        };
+        self.stop_fetching();
+        if start.is_some() {
+            self.fetching = Fetching::Going(0.0);
+        }
+        let input = sender.input_sender().clone();
+        self.fetch_task = Some(relm4::spawn(async move {
+            let fetching = async {
+                let client = crate::sync::client::Client::connect().await?;
+                if let Some((device, folder)) = start {
+                    client.start().await?;
+                    client.fetch(&device, &id, &folder).await?;
+                }
+                loop {
+                    tokio::time::sleep(FETCH_TICK).await;
+                    // Not running: nothing's being fetched.
+                    let Ok(status) = client.status().await else {
+                        return Ok(Fetching::No);
+                    };
+                    let Some(transfer) = status
+                        .transfers
+                        .into_iter()
+                        .find(|transfer| transfer.album == id)
+                    else {
+                        return Ok(Fetching::No);
+                    };
+                    let fetching = if let Some(error) = transfer.error {
+                        Fetching::Failed(tr!("album-fetch-failed", error = error))
+                    } else if transfer.done {
+                        Fetching::Arrived
+                    } else {
+                        Fetching::Going(transfer.progress)
+                    };
+                    if fetching != Fetching::Going(transfer.progress) {
+                        client.dismiss_fetch(&id).await?;
+                        return Ok(fetching);
+                    }
+                    if input.send(AlbumPageMsg::Fetching(fetching)).is_err() {
+                        // The page closed: the fetch goes on.
+                        return Ok(Fetching::No);
+                    }
+                }
+            };
+            let fetching = fetching
+                .await
+                .unwrap_or_else(|err: crate::sync::client::Error| {
+                    Fetching::Failed(tr!("album-fetch-failed", error = err.to_string()))
+                });
+            let _ = input.send(AlbumPageMsg::Fetching(fetching));
+        }));
+    }
+
+    /// Stop following a fetch: the album's here, or another shows.
+    fn stop_fetching(&mut self) {
+        if let Some(task) = self.fetch_task.take() {
+            task.abort();
+        }
+        self.fetching = Fetching::No;
+    }
+
+    fn fetch_error(&self) -> String {
+        match &self.fetching {
+            Fetching::Failed(error) => error.clone(),
+            _ => String::new(),
+        }
     }
 
     /// Whether the album is one of the user's own files.

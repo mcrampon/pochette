@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     fs, io,
     net::{IpAddr, Ipv6Addr, SocketAddr, SocketAddrV6},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicU16, Ordering},
@@ -22,10 +22,11 @@ use tokio::{
 };
 
 use super::{
-    NearbyStatus, PORT, PairingStatus, PeerStatus, Stage, Status,
+    NearbyStatus, PORT, PairingStatus, PeerStatus, Stage, Status, TransferStatus, catalog,
     channel::{self, Channel, Error, Result},
     device::{self, Identity},
     protocol::{self, Logs, Message, Purpose, REPLY_TIMEOUT, VERSION},
+    transfer,
 };
 use crate::history;
 
@@ -46,6 +47,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 const PAIRING_TIMEOUT: Duration = Duration::from_mins(3);
 /// How long a device stays ready to pair, unless the app says otherwise first.
 const PAIRABLE_FOR: Duration = Duration::from_mins(30);
+/// How often to ask a device that called what albums it has, at most: those called are
+/// asked each time.
+const CATALOG_EVERY: Duration = Duration::from_mins(1);
 /// Syncs the plays with the paired devices, and pairs others: what the app asks of it,
 /// on any platform. Cheap to clone: every clone is the same engine.
 #[derive(Clone)]
@@ -67,6 +71,8 @@ impl Engine {
             identity,
             name: device::name(),
             dir: device::data_dir(),
+            local_dir: crate::platform().cache_dir.join("local"),
+            peers_dir: super::peers_dir(),
             port: AtomicU16::new(0),
             mdns: OnceLock::new(),
             wake: Notify::new(),
@@ -166,6 +172,81 @@ impl Engine {
         }
         self.0.wake.notify_one();
     }
+
+    /// Fetch album `album` from paired device `peer` into the library folder `library`,
+    /// through `staging` if there's one, calling `progress` with how much is here, from 0 to
+    /// 1: see [`transfer::fetch`]. Where the album is.
+    pub async fn fetch(
+        &self,
+        peer: &str,
+        album: &str,
+        library: &Path,
+        staging: Option<transfer::Staging<'_>>,
+        progress: impl Fn(f32),
+    ) -> Result<PathBuf> {
+        let (mut channel, _) = self.0.call(peer, Purpose::Fetch).await?;
+        transfer::fetch(&mut channel, album, library, staging, progress).await
+    }
+
+    /// Start fetching, as [`Engine::fetch`] does, the status saying how it goes until
+    /// [`Engine::dismiss_fetch`]. Again while it goes does nothing.
+    pub fn start_fetch(&self, peer: String, album: String, library: PathBuf) {
+        let mut state = self.0.state();
+        if state
+            .transfers
+            .get(&album)
+            .is_some_and(|transfer| transfer.handle.is_some())
+        {
+            return;
+        }
+        let engine = self.clone();
+        let (id, into) = (album.clone(), library.clone());
+        let task = tokio::spawn(async move {
+            let progress = |fraction: f32| {
+                if let Some(transfer) = engine.0.state().transfers.get_mut(&id) {
+                    transfer.status.progress = fraction;
+                }
+            };
+            let result = engine.fetch(&peer, &id, &into, None, progress).await;
+            if let Err(err) = &result {
+                tracing::info!("cannot fetch album {id}: {err}");
+            }
+            if let Some(transfer) = engine.0.state().transfers.get_mut(&id) {
+                match result {
+                    Ok(_) => {
+                        transfer.status.done = true;
+                        transfer.status.progress = 1.0;
+                    }
+                    Err(err) => transfer.status.error = Some(err.to_string()),
+                }
+                transfer.handle = None;
+            }
+        });
+        state.transfers.insert(
+            album.clone(),
+            Transfer {
+                status: TransferStatus {
+                    album,
+                    progress: 0.0,
+                    error: None,
+                    done: false,
+                },
+                library,
+                handle: Some(task.abort_handle()),
+            },
+        );
+    }
+
+    /// Stop fetching album `album`, removing what came of it, or forget it was.
+    pub fn dismiss_fetch(&self, album: &str) {
+        let transfer = self.0.state().transfers.remove(album);
+        if let Some(transfer) = transfer
+            && let Some(handle) = transfer.handle
+        {
+            handle.abort();
+            transfer::remove_incomplete(&[transfer.library], album);
+        }
+    }
 }
 
 /// Listen on `PORT`, or any port if it's taken, over IPv6 and IPv4 if the system has
@@ -192,6 +273,10 @@ struct Service {
     own_tag: String,
     name: String,
     dir: PathBuf,
+    /// Where the local library keeps what it read: what the others hear of.
+    local_dir: PathBuf,
+    /// Where the others' albums are kept.
+    peers_dir: PathBuf,
     port: AtomicU16,
     mdns: OnceLock<ServiceDaemon>,
     /// Wakes the scheduler, to sync now.
@@ -211,6 +296,16 @@ struct State {
     problem: Option<String>,
     /// Whether the service is advertised, and as ready to pair or not.
     advertised: Option<bool>,
+    /// The albums being fetched, or just fetched, by id.
+    transfers: HashMap<String, Transfer>,
+}
+
+struct Transfer {
+    status: TransferStatus,
+    /// The library folder it goes into.
+    library: PathBuf,
+    /// What stops it, while it goes.
+    handle: Option<tokio::task::AbortHandle>,
 }
 
 /// A paired device, as kept in `sync-peers.json`.
@@ -241,6 +336,8 @@ struct Activity {
     error: Option<String>,
     /// The logs' sizes when it last synced: it needs syncing again when they change.
     synced: Option<Vec<(String, u64)>>,
+    /// When it was last asked what albums it has.
+    catalog_asked: Option<Instant>,
 }
 
 struct Pairing {
@@ -297,6 +394,11 @@ impl Service {
                 stage: pairing.stage.clone(),
             }),
             problem: state.problem.clone(),
+            transfers: state
+                .transfers
+                .values()
+                .map(|transfer| transfer.status.clone())
+                .collect(),
         }
     }
 
@@ -520,29 +622,66 @@ impl Service {
         };
         let result = self.call_to_sync(&id, &addresses).await;
         let sizes = device::logs_signature(&self.dir);
-        let mut state = self.state();
-        let activity = Self::activity(&mut state, &id);
-        activity.syncing = false;
-        match result {
-            Ok((address, name, synced)) => {
-                activity.failures = 0;
-                activity.error = None;
-                activity.synced = Some(sizes);
-                if synced.received + synced.sent > 0 {
-                    tracing::info!(
-                        "synced with {name}: {} lines in, {} out",
-                        synced.received,
-                        synced.sent
-                    );
+        {
+            let mut state = self.state();
+            let activity = Self::activity(&mut state, &id);
+            activity.syncing = false;
+            match &result {
+                Ok((address, name, synced)) => {
+                    activity.failures = 0;
+                    activity.error = None;
+                    activity.synced = Some(sizes);
+                    if synced.received + synced.sent > 0 {
+                        tracing::info!(
+                            "synced with {name}: {} lines in, {} out",
+                            synced.received,
+                            synced.sent
+                        );
+                    }
+                    Self::synced(&mut state, &id, name, Some(*address));
                 }
-                Self::synced(&mut state, &id, &name, Some(address));
-            }
-            Err(err) => {
-                tracing::info!("cannot sync with {id:.8}: {err}");
-                activity.failures += 1;
-                activity.error = Some(err.to_string());
+                Err(err) => {
+                    tracing::info!("cannot sync with {id:.8}: {err}");
+                    activity.failures += 1;
+                    activity.error = Some(err.to_string());
+                }
             }
         }
+        if result.is_ok() {
+            self.ask_catalog(&id).await;
+        }
+    }
+
+    /// Ask `id` what albums it has, and keep them.
+    async fn ask_catalog(&self, id: &str) {
+        Self::activity(&mut self.state(), id).catalog_asked = Some(Instant::now());
+        let asked = async {
+            let (mut channel, name) = self.call(id, Purpose::Catalog).await?;
+            catalog::ask(&mut channel, &self.peers_dir, id, &name).await
+        }
+        .await;
+        match asked {
+            Ok(true) => tracing::info!("{id:.8} has other albums"),
+            Ok(false) => {}
+            // As from a device of an earlier version, which only syncs plays.
+            Err(err) => tracing::info!("cannot hear what albums {id:.8} has: {err}"),
+        }
+    }
+
+    /// Call paired device `id`, for `purpose`: the channel to it, once it said hello, and
+    /// its name.
+    async fn call(&self, id: &str, purpose: Purpose) -> Result<(Channel<Message>, String)> {
+        let addresses = Self::addresses_of(&self.state(), id);
+        let (stream, address) = connect(&addresses).await?;
+        let mut channel = Channel::open(stream, &self.identity, true).await?;
+        if device::hex(&channel.remote) != id {
+            return Err(Error::Protocol(format!(
+                "another device answered at {address}"
+            )));
+        }
+        channel.send(&self.hello(purpose)).await?;
+        let (name, _) = expect_hello(&mut channel).await?;
+        Ok((channel, name))
     }
 
     /// Where `id` may be: where mDNS found it, then where it was last reached.
@@ -668,11 +807,31 @@ impl Service {
         match purpose {
             Purpose::Sync => self.answer_sync(channel, &id, &name, address).await,
             Purpose::Pair => self.answer_pairing(channel, id, name, address).await,
+            Purpose::Catalog | Purpose::Fetch => self.answer_albums(channel, &id, purpose).await,
+        }
+    }
+
+    /// Tell paired device `id` what albums this one has, or send it one.
+    async fn answer_albums(
+        &self,
+        mut channel: Channel<Message>,
+        id: &str,
+        purpose: Purpose,
+    ) -> Result<()> {
+        if !self.state().peers.iter().any(|peer| peer.id == id) {
+            let reason = format!("{} isn't paired with this device", self.name);
+            return refuse(&mut channel, &reason).await;
+        }
+        channel.send(&self.hello(purpose)).await?;
+        if purpose == Purpose::Catalog {
+            catalog::answer(&mut channel, &self.local_dir).await
+        } else {
+            transfer::answer(&mut channel, &self.local_dir).await
         }
     }
 
     async fn answer_sync(
-        &self,
+        self: &Arc<Self>,
         mut channel: Channel<Message>,
         id: &str,
         name: &str,
@@ -716,6 +875,15 @@ impl Service {
         // Where it listens, if it does.
         let address = (address.port() != 0).then_some(address);
         Self::synced(&mut state, id, name, address);
+        // While it's there, what albums it has: it may not answer later, as a phone.
+        let due = Self::activity(&mut state, id)
+            .catalog_asked
+            .is_none_or(|asked| asked.elapsed() >= CATALOG_EVERY);
+        if due && address.is_some() {
+            let service = Arc::clone(self);
+            let id = id.to_owned();
+            tokio::spawn(async move { service.ask_catalog(&id).await });
+        }
         Ok(())
     }
 
@@ -906,6 +1074,7 @@ impl Service {
         state.activity.remove(id);
         save_peers(&state.peers);
         drop(state);
+        catalog::forget(&self.peers_dir, id);
         self.advertise();
     }
 }
@@ -954,12 +1123,12 @@ async fn resolve(target: &str) -> Result<Vec<SocketAddr>> {
 
 /// Connect to the first of `addresses` that answers.
 async fn connect(addresses: &[SocketAddr]) -> Result<(TcpStream, SocketAddr)> {
-    let mut last = Error::Protocol("Not found on this network".to_owned());
+    let mut last = Error::Unreachable("Not found on this network".to_owned());
     for address in addresses {
         match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(address)).await {
             Ok(Ok(stream)) => return Ok((stream, *address)),
             Ok(Err(err)) => last = Error::Io(err),
-            Err(_) => last = Error::Protocol("Not answering".to_owned()),
+            Err(_) => last = Error::Unreachable("Not answering".to_owned()),
         }
     }
     Err(last)
@@ -976,7 +1145,7 @@ async fn expect_hello(channel: &mut Channel<Message>) -> Result<(String, u16)> {
         Message::Hello { .. } => Err(Error::Protocol(
             "Pochette is a different version on each device: update both".to_owned(),
         )),
-        Message::Refused { reason } => Err(Error::Protocol(reason)),
+        Message::Refused { reason } => Err(Error::Refused(reason)),
         other => Err(Error::Protocol(format!("expected a hello, got {other:?}"))),
     }
 }

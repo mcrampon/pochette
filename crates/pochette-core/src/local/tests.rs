@@ -16,16 +16,23 @@ use lofty::{
 use super::*;
 
 /// How long a change may take to show: the folders settle first.
-const WAIT: Duration = Duration::from_secs(15);
+pub(crate) const WAIT: Duration = Duration::from_secs(15);
 
-fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("pochette-local-{name}-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
 /// A second of silence, as a WAV file, with these tags.
-fn song(path: &Path, title: &str, album: &str, artist: &str, track: u32, picture: Option<&[u8]>) {
+pub(crate) fn song(
+    path: &Path,
+    title: &str,
+    album: &str,
+    artist: &str,
+    track: u32,
+    picture: Option<&[u8]>,
+) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let (rate, samples) = (8000u32, 8000u32);
     let data = samples * 2;
@@ -67,7 +74,7 @@ fn song(path: &Path, title: &str, album: &str, artist: &str, track: u32, picture
 }
 
 /// A library of `folders`, and what tells when it changed.
-fn library(name: &str, folders: &[&Path]) -> (LocalLibrary, mpsc::Receiver<()>) {
+pub(crate) fn library(name: &str, folders: &[&Path]) -> (LocalLibrary, mpsc::Receiver<()>) {
     let (tell, changes) = mpsc::channel();
     let library = LocalLibrary::new(scratch(name), move || {
         let _ = tell.send(());
@@ -202,4 +209,37 @@ fn only_the_folders_picked() {
         .map(|album| album.title)
         .collect();
     assert_eq!(titles, ["C"]);
+}
+
+#[test]
+fn leaves_an_album_alone_until_it_has_all_come() {
+    let music = scratch("music");
+    song(
+        &music.join("Queen/Jazz/01.wav"),
+        "Mustapha",
+        "Jazz",
+        "Queen",
+        1,
+        None,
+    );
+    song(
+        &music.join("Queen/Jazz/CD2/01.wav"),
+        "Jealousy",
+        "Jazz",
+        "Queen",
+        1,
+        None,
+    );
+    fs::write(music.join("Queen/Jazz").join(INCOMPLETE), "local-1").unwrap();
+    song(
+        &music.join("Queen/News/01.wav"),
+        "We Will Rock You",
+        "News",
+        "Queen",
+        1,
+        None,
+    );
+    let index = scan::scan(std::slice::from_ref(&music), &Index::new());
+    let paths: Vec<_> = index.keys().collect();
+    assert_eq!(paths, [&music.join("Queen/News/01.wav")]);
 }

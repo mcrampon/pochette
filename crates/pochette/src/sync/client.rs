@@ -3,6 +3,7 @@
 use std::{
     io,
     os::unix::process::CommandExt,
+    path::Path,
     process::{Command, Stdio},
     time::Duration,
 };
@@ -104,6 +105,18 @@ impl Client {
 
     pub async fn sync_now(&self) -> Result<(), Error> {
         self.call("SyncNow", &()).await
+    }
+
+    /// Fetch album `album` from device `peer` into the library folder `library`: the status
+    /// says how it goes.
+    pub async fn fetch(&self, peer: &str, album: &str, library: &Path) -> Result<(), Error> {
+        let library = library.to_string_lossy();
+        self.call("Fetch", &(peer, album, library.as_ref())).await
+    }
+
+    /// Stop fetching album `album`, or forget it was.
+    pub async fn dismiss_fetch(&self, album: &str) -> Result<(), Error> {
+        self.call("DismissFetch", &(album,)).await
     }
 }
 

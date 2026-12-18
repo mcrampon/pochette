@@ -60,11 +60,15 @@ sealed interface Stage {
 /** The albums downloaded, and those downloading, with how far: none while waiting, as for Wi-Fi. */
 data class Downloads(val done: Set<String> = emptySet(), val going: Map<String, Float?> = emptyMap())
 
-/** The user's albums, as the library shows them: `any` when there are some, shown or not, `hasLocal` when some are from their own files. */
+/**
+ * The user's albums, as the library shows them: `any` when there are some, shown or not, `hasLocal` when some are from
+ * their own files, here or on their other devices, `hasHere` when some of those are on the phone.
+ */
 data class Library(
     val albums: List<AlbumCard> = emptyList(),
     val any: Boolean = false,
     val hasLocal: Boolean = false,
+    val hasHere: Boolean = false,
     val refreshing: Boolean = false,
     val error: String? = null,
 )
@@ -151,11 +155,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Download `album`, to listen to offline. */
     fun download(album: AlbumCard) = DownloadWorker.start(getApplication(), album.id, album.title, settings.downloadOnMobileData)
 
+    /** Fetch `page`'s album from the device it's on, into the library folder `folder`. */
+    fun fetch(page: AlbumPage, folder: String) {
+        val device = page.deviceId ?: return
+        DownloadWorker.fetch(getApplication(), page.card.id, page.card.title, device, folder)
+    }
+
     /** Stop downloading album `id`, and remove what's there of it. */
     fun cancelDownload(id: String) {
         DownloadWorker.cancel(getApplication(), id)
+        if (core.isRemoteAlbum(id)) {
+            core.discardFetch(id, libraryFolders)
+            return
+        }
         removeDownload(id)
     }
+
+    /** Whether album `id` is on another device, and not here: it plays once fetched. */
+    fun isRemote(id: String): Boolean = core.isRemoteAlbum(id)
+
+    /** Goes up each time the local albums change, or those of the other devices: an album fetched is here. */
+    private val _localVersion = MutableStateFlow(0)
+    val localVersion: StateFlow<Int> = _localVersion.asStateFlow()
 
     fun removeDownload(id: String) {
         try {
@@ -256,7 +277,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Play one of the albums shown, picked at random: another than the one playing, when there's another. */
     fun playRandom() {
-        val albums = _library.value.albums
+        // Not those on other devices, which play once fetched.
+        val albums = _library.value.albums.filter { !core.isRemoteAlbum(it.id) }
         if (albums.isEmpty()) return
         var index = Random.nextInt(albums.size)
         if (albums.size > 1 && albums[index].id == playback.now.value?.albumId) index = (index + 1) % albums.size
@@ -337,6 +359,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The albums in the user's own files changed: show them as they are, their pages too. */
     private suspend fun onLocalChanged() {
         pages.keys.removeAll { isLocalAlbum(it) }
+        _localVersion.value++
         reshow()
     }
 
@@ -669,8 +692,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 // Whether none match, or there's none at all.
                 albums to (albums.isNotEmpty() || core.library(LibraryView("", emptyList(), emptyList(), Sort.DATE_ADDED, false, view.downloadedOnly, false)).isNotEmpty())
             }
-        val hasLocal = core.hasLocalAlbums()
-        _library.value = _library.value.copy(albums = albums, any = any, hasLocal = hasLocal)
+        val hasHere = core.hasLocalAlbums()
+        // Offline, those on other devices don't show.
+        val hasLocal = hasHere || (!view.downloadedOnly && core.hasRemoteAlbums())
+        _library.value = _library.value.copy(albums = albums, any = any, hasLocal = hasLocal, hasHere = hasHere)
         // Only the local albums, once there are none, would show nothing.
         if (!hasLocal && this.view.localOnly) show(this.view.copy(localOnly = false))
     }

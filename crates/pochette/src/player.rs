@@ -890,11 +890,9 @@ impl Actor {
                 .listening
                 .as_ref()
                 .is_some_and(|listening| listening.index == started.index);
-        // The user's own files: neither Qobuz nor the play history hear of them, for now.
+        // The user's own files: the play history hears of them, Qobuz doesn't.
         let local = is_local_track(track.id);
-        if local {
-            self.end_listening();
-        } else if !same {
+        if !same {
             self.end_listening();
             self.listening = Some(Listening {
                 index: started.index,
@@ -908,7 +906,9 @@ impl Actor {
         } else {
             crate::format::audio_quality(started.file.bit_depth, started.file.sampling_rate)
         };
-        if let Some(client) = self.client.as_ref().filter(|_| !local) {
+        if local {
+            self.report = Some(Report::start_local(track));
+        } else if let Some(client) = &self.client {
             self.report = Some(Report::start(client.clone(), track, &started.file));
         }
         // Paused when its stream changed while paused.
@@ -1048,6 +1048,14 @@ impl Report {
         };
         report.send();
         report
+    }
+
+    /// For one of the user's own files: nothing's sent.
+    fn start_local(track: &Track) -> Self {
+        Self {
+            inner: listening::Report::start_local(track),
+            sending: Vec::new(),
+        }
     }
 
     fn stretch_started(&mut self, position: Duration) {

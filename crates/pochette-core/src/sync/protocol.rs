@@ -11,8 +11,10 @@ use std::{path::Path, time::Duration};
 use serde::{Deserialize, Serialize};
 
 use super::{
+    catalog,
     channel::{Channel, Error, Result},
     device::{self, Log},
+    transfer,
 };
 
 /// Bumped when devices of different versions can't understand each other.
@@ -29,6 +31,10 @@ const CHUNK: usize = 1 << 20;
 pub enum Purpose {
     Pair,
     Sync,
+    /// To hear what albums the other device has: see [`super::catalog`].
+    Catalog,
+    /// To fetch one of them: see [`super::transfer`].
+    Fetch,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -54,8 +60,35 @@ pub enum Message {
         offset: u64,
         text: String,
     },
-    /// No more lines.
+    /// No more lines, or nothing more asked.
     Done,
+    /// What albums the device has, but for the catalog with digest `known`, which the caller
+    /// has, if any.
+    Catalog { known: Option<String> },
+    /// The caller has the catalog already.
+    CatalogUnchanged,
+    /// Some of the albums, then more until `last`.
+    Albums {
+        digest: String,
+        albums: Vec<catalog::Entry>,
+        last: bool,
+    },
+    /// An album's cover, by its name in the catalog.
+    Cover { name: String },
+    /// The cover, in base64: none if it's gone, or too big.
+    Picture { data: Option<String> },
+    /// The album to fetch, by its id.
+    Fetch { album: String },
+    /// What it's made of, and where it is: its artist, its folder's name, its files.
+    Files {
+        artist: String,
+        folder: String,
+        files: Vec<transfer::Offer>,
+    },
+    /// A file, by its path in the album's folder, from `offset` on.
+    Send { path: String, offset: u64 },
+    /// Some of it, in base64, then more until `last`.
+    Chunk { data: String, last: bool },
 }
 
 /// A log a device has: how long it is, and a digest of it, to check that the other

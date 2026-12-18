@@ -517,10 +517,17 @@ impl AlbumsPage {
         self.show_albums();
     }
 
-    /// Add the local albums to those shown.
+    /// Add the local albums to those shown, and those of the user's other devices.
     fn add_local(&mut self) {
         self.entries
             .extend(crate::local::library().albums().into_iter().map(Entry::new));
+        self.entries
+            .extend(crate::local::remote_albums().into_iter().map(|remote| {
+                Entry::new(Album {
+                    tracks: None,
+                    ..remote.album
+                })
+            }));
         self.show_entries();
     }
 
@@ -754,9 +761,13 @@ impl AlbumsPage {
         let Some(client) = self.client.clone() else {
             return;
         };
-        let shown = self
+        // Not those on other devices, which can't play from here.
+        let shown: Vec<_> = self
             .view
-            .apply(&self.entries, &self.actions.plays.history());
+            .apply(&self.entries, &self.actions.plays.history())
+            .into_iter()
+            .filter(|entry| !crate::local::is_remote(&entry.album.id))
+            .collect();
         if shown.is_empty() {
             return;
         }

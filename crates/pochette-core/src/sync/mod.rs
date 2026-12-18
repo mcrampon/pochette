@@ -1,11 +1,16 @@
-//! Syncing the plays between the user's devices on the same network: each device's key and
-//! logs, the encrypted connection between two devices, what they say over it, and the
-//! engine that pairs and syncs, which each app runs its own way.
+//! Syncing the plays between the user's devices on the same network, and sending each other
+//! their own albums: each device's key and logs, the encrypted connection between two
+//! devices, what they say over it, and the engine that pairs and syncs, which each app runs
+//! its own way.
 
+pub mod catalog;
 pub mod channel;
 pub mod device;
 mod engine;
 pub mod protocol;
+pub mod transfer;
+
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +31,26 @@ pub struct Status {
     pub pairing: Option<PairingStatus>,
     /// Why the device can't sync, if it can't.
     pub problem: Option<String>,
+    /// The albums being fetched from other devices, or just fetched.
+    #[serde(default)]
+    pub transfers: Vec<TransferStatus>,
+}
+
+/// How fetching an album from another device goes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TransferStatus {
+    pub album: String,
+    /// How much is here, from 0 to 1.
+    pub progress: f32,
+    /// Why it stopped, if it failed.
+    pub error: Option<String>,
+    pub done: bool,
+}
+
+/// Where the other devices' albums are kept: see [`catalog`].
+#[must_use]
+pub fn peers_dir() -> PathBuf {
+    crate::platform().cache_dir.join("peers")
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -243,4 +243,8 @@
     <string name="add_folder">Ajouter un dossier</string>
     <string name="folder_not_on_phone">Choisissez un dossier du stockage du téléphone ou de sa carte : Pochette ne peut lire que ceux-là.</string>
     <string name="music_access_denied">Pochette a besoin d\'accéder à votre musique pour la faire jouer. Vous pouvez l\'autoriser dans les paramètres de l\'appli.</string>
+    <string name="on_device">Sur %1$s</string>
+    <string name="fetch_where">Où le mettre ?</string>
+    <string name="fetch_where_detail">Les albums de vos autres appareils vont dans l\'un des dossiers de votre bibliothèque.</string>
+    <string name="fetch_no_folder">Ajoutez d\'abord un dossier à votre bibliothèque dans les paramètres : les albums de vos autres appareils y vont.</string>
 </resources>

@@ -99,7 +99,8 @@ pub fn scan(folders: &[PathBuf], previous: &Index) -> Index {
 
 /// Call `found` with each audio file under `dir`. Hidden files and folders are left out.
 fn walk(dir: &Path, depth: usize, found: &mut impl FnMut(&Path, &fs::Metadata)) {
-    if depth > MAX_DEPTH {
+    // An album still coming from another device, not to show until it's all there.
+    if depth > MAX_DEPTH || dir.join(INCOMPLETE).exists() {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -127,7 +128,13 @@ fn walk(dir: &Path, depth: usize, found: &mut impl FnMut(&Path, &fs::Metadata)) 
     }
 }
 
-fn is_audio(path: &Path) -> bool {
+/// In an album's folder while it comes from another device: see
+/// [`crate::sync::transfer`].
+pub const INCOMPLETE: &str = ".pochette-incomplete";
+
+/// Whether the file at `path` is one the library reads, by its extension.
+#[must_use]
+pub fn is_audio(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| AUDIO.contains(&extension.to_ascii_lowercase().as_str()))

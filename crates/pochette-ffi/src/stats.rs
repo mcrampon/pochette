@@ -144,7 +144,7 @@ impl Pochette {
                 .iter()
                 .filter_map(|(record, plays, time)| {
                     Some(AlbumStat {
-                        album: AlbumCard::from(&record.to_album()?),
+                        album: AlbumCard::from(&self.inner.with_cover(record.to_album()?)),
                         plays: *plays,
                         time: *time,
                     })

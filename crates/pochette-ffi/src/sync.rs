@@ -249,7 +249,7 @@ impl Inner {
     }
 
     /// The engine, on the network.
-    async fn start_syncing(&self) -> Result<Engine> {
+    pub(crate) async fn start_syncing(&self) -> Result<Engine> {
         let engine = self
             .engine
             .clone()

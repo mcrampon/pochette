@@ -2,7 +2,7 @@
 //! tags first, by their folders when tags are missing.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -23,6 +23,8 @@ pub struct LocalAlbum {
     pub album: Album,
     /// Each track's file, by the track's id.
     pub files: HashMap<u64, PathBuf>,
+    /// The folder it's in: the one above, for discs in folders of their own.
+    pub folder: PathBuf,
     /// The file the cover comes from, an image or a track with it inside, if there's one.
     pub cover_source: Option<CoverSource>,
 }
@@ -45,9 +47,18 @@ pub fn albums(index: &Index) -> Vec<LocalAlbum> {
             .or_default()
             .push((path, info));
     }
+    // The same album on another device has the same id: two here that would, a clash, keep
+    // apart by their folder, but the first.
+    let mut taken = HashSet::new();
     let mut albums: Vec<LocalAlbum> = groups
         .into_iter()
-        .map(|(key, files)| album(&key, &files))
+        .map(|(key, files)| {
+            let mut identity = identity(&key, &files);
+            if !taken.insert(identity.clone()) {
+                identity = format!("{identity}\u{1f}{}", album_dir(files[0].0).display());
+            }
+            album(&identity, &files)
+        })
         .collect();
     albums.sort_by_key(|album| std::cmp::Reverse(album.album.favorited_at));
     albums
@@ -63,6 +74,24 @@ fn key(path: &Path, info: &FileInfo) -> String {
     match &info.album_artist {
         Some(artist) => format!("tag:{}\u{1f}{title}", fold(artist)),
         None => format!("dir:{}\u{1f}{title}", album_dir(path).display()),
+    }
+}
+
+/// What tells the album of `files`, grouped by `key`, apart from any other on every device,
+/// wherever its folder is, for its id: `key` when tagged so, else its one artist's name, as
+/// an album artist, else, as for a compilation, its folder's name.
+fn identity(key: &str, files: &[(&PathBuf, &FileInfo)]) -> String {
+    if !key.starts_with("dir:") {
+        return key.to_owned();
+    }
+    let (path, info) = files[0];
+    let title = fold(&album_title(path, info));
+    let mut artists = files.iter().filter_map(|(_, info)| info.artist.as_deref());
+    match artists.next() {
+        Some(one) if artists.all(|artist| artist == one) => {
+            format!("tag:{}\u{1f}{title}", fold(one))
+        }
+        _ => format!("dir:{}\u{1f}{title}", fold(&name_of(&album_dir(path)))),
     }
 }
 
@@ -127,7 +156,7 @@ fn most_common<'a>(values: impl Iterator<Item = &'a str>) -> Option<&'a str> {
         .map(|(value, _)| value)
 }
 
-fn album(key: &str, files: &[(&PathBuf, &FileInfo)]) -> LocalAlbum {
+fn album(identity: &str, files: &[(&PathBuf, &FileInfo)]) -> LocalAlbum {
     let (first_path, first) = files[0];
     let dir = album_dir(first_path);
     let title = album_title(first_path, first);
@@ -169,7 +198,7 @@ fn album(key: &str, files: &[(&PathBuf, &FileInfo)]) -> LocalAlbum {
         .reduce(f32::max);
     let cover_source = cover_source(&dir, files);
     let album = Album {
-        id: format!("{ALBUM_PREFIX}{:016x}", hash(key)),
+        id: format!("{ALBUM_PREFIX}{:016x}", hash(identity)),
         title,
         version: None,
         artist: ArtistSummary {
@@ -213,6 +242,7 @@ fn album(key: &str, files: &[(&PathBuf, &FileInfo)]) -> LocalAlbum {
             ..album
         },
         files,
+        folder: dir,
         cover_source,
     }
 }
@@ -473,6 +503,77 @@ mod tests {
             albums(&index(&[("/m/1.flac", one), ("/m/2.flac", two)])).len(),
             2
         );
+    }
+
+    fn ids(files: &[(&str, FileInfo)]) -> Vec<String> {
+        albums(&index(files))
+            .into_iter()
+            .map(|album| album.album.id)
+            .collect()
+    }
+
+    #[test]
+    fn an_album_has_the_same_id_wherever_its_folder_is() {
+        // Tagged with its album artist, only with its artist, or a compilation in its folder.
+        for files in [
+            [
+                (
+                    "/m/Queen/Jazz/01.flac",
+                    info(Some("Jazz"), Some("Queen"), "Queen", 1),
+                ),
+                (
+                    "/m/Queen/Jazz/02.flac",
+                    info(Some("Jazz"), Some("Queen"), "Queen", 2),
+                ),
+            ],
+            [
+                (
+                    "/m/Queen/Jazz/01.flac",
+                    info(Some("Jazz"), None, "Queen", 1),
+                ),
+                (
+                    "/m/Queen/Jazz/02.flac",
+                    info(Some("Jazz"), None, "Queen", 2),
+                ),
+            ],
+            [
+                ("/m/Hits/01.mp3", info(Some("Hits"), None, "Someone", 1)),
+                (
+                    "/m/Hits/02.mp3",
+                    info(Some("Hits"), None, "Someone Else", 2),
+                ),
+            ],
+        ] {
+            let moved: Vec<(String, FileInfo)> = files
+                .iter()
+                .map(|(path, info)| {
+                    (
+                        path.replacen("/m/", "/sdcard/Music/Received/", 1),
+                        info.clone(),
+                    )
+                })
+                .collect();
+            let moved: Vec<(&str, FileInfo)> = moved
+                .iter()
+                .map(|(path, info)| (path.as_str(), info.clone()))
+                .collect();
+            assert_eq!(ids(&files), ids(&moved));
+        }
+        // Only with its artist, the album is the one tagged with its album artist too.
+        assert_eq!(
+            ids(&[("/a/1.flac", info(Some("Jazz"), Some("Queen"), "Queen", 1))]),
+            ids(&[("/b/1.flac", info(Some("Jazz"), None, "Queen", 1))]),
+        );
+    }
+
+    #[test]
+    fn two_copies_of_an_album_keep_apart() {
+        let ids = ids(&[
+            ("/m/a/Jazz/01.flac", info(Some("Jazz"), None, "Queen", 1)),
+            ("/m/b/Jazz/01.flac", info(Some("Jazz"), None, "Queen", 1)),
+        ]);
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
     }
 
     #[test]

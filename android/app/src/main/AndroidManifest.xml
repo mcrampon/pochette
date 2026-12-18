@@ -20,6 +20,11 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Albums from the user's other devices, saved in those folders: later versions let an app
+         add its own files to them without it. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
 
     <!-- localeConfig: the app's languages in Android's settings, from Android 13.
          requestLegacyExternalStorage: the music folders read by their paths on Android 10, as

@@ -83,6 +83,9 @@ pub(crate) struct Inner {
     /// The albums in the user's own files, and who hears of their changes.
     local: pochette_core::local::LocalLibrary,
     local_observer: local::LocalObservers,
+    /// The other devices' albums that aren't here, and what watches them.
+    remote: local::RemoteAlbums,
+    _remote_watcher: Mutex<Option<notify::RecommendedWatcher>>,
 }
 
 #[uniffi::export]
@@ -95,15 +98,19 @@ impl Pochette {
         pochette_core::init(pochette_core::Platform {
             data_dir: PathBuf::from(&config.data_dir),
             state_dir: PathBuf::from(&config.state_dir),
+            cache_dir: PathBuf::from(&config.cache_dir),
             file_name: pochette_core::file_name(&config.device_name),
             device_name: config.device_name,
         });
         let http = http_client(&config.app_version)?;
         let local_observer = local::LocalObservers::default();
+        let remote = local::RemoteAlbums::default();
         let local = local::library(
             PathBuf::from(&config.cache_dir).join("local"),
             local_observer.clone(),
+            remote.clone(),
         );
+        let remote_watcher = local::watch_remote(local_observer.clone(), remote.clone());
         let engine = Engine::new();
         if let Err(err) = &engine {
             tracing::warn!("cannot sync: {err}");
@@ -123,6 +130,8 @@ impl Pochette {
                 )),
                 local,
                 local_observer,
+                remote,
+                _remote_watcher: Mutex::new(remote_watcher),
             }),
         }))
     }

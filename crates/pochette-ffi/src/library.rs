@@ -162,6 +162,14 @@ impl Pochette {
                 .or_else(|| inner.local.album(&id))
             {
                 Some(album) => album,
+                // On another device.
+                None if let Some(remote) = inner.remote_album(&id) => {
+                    let plays = inner.plays().history().album(&id);
+                    let mut page = AlbumPage::new(&remote.album, plays);
+                    page.device_id = Some(remote.device_id);
+                    page.device = Some(remote.device);
+                    return Ok(page);
+                }
                 None if pochette_core::local::is_local(&id) => {
                     return Err(PochetteError::Failed {
                         message: format!("Album {id} is no longer in the music folders"),
@@ -293,7 +301,19 @@ impl Pochette {
         // On the phone, offline too.
         let local = self.inner.local.albums().into_iter().map(Entry::new);
         if !downloaded_only {
-            return favorites.into_iter().map(Entry::new).chain(local).collect();
+            // And those of the other devices, to fetch.
+            let remote = self.inner.remote_albums().into_iter().map(|remote| {
+                Entry::new(Album {
+                    tracks: None,
+                    ..remote.album
+                })
+            });
+            return favorites
+                .into_iter()
+                .map(Entry::new)
+                .chain(local)
+                .chain(remote)
+                .collect();
         }
         self.inner
             .downloads

@@ -48,9 +48,11 @@ pub struct ArtistRecord {
 }
 
 impl AlbumRecord {
-    /// `album`, whose tracks that can be played last `length` seconds.
+    /// `album`, whose tracks that can be played last `length` seconds. Without its covers for
+    /// one of the user's own, which are files on this device alone: each device shows its own.
     #[must_use]
     pub fn new(album: &Album, length: u32) -> Self {
+        let own = crate::local::is_local(&album.id);
         Self {
             id: album.id.clone(),
             title: album.title.clone(),
@@ -60,8 +62,8 @@ impl AlbumRecord {
                 name: album.artist.name.clone(),
             },
             genre: album.genre.as_ref().map(|genre| genre.name.clone()),
-            cover: album.image.small.clone(),
-            cover_large: album.image.large.clone(),
+            cover: album.image.small.clone().filter(|_| !own),
+            cover_large: album.image.large.clone().filter(|_| !own),
             released: album.release_date_original.clone(),
             length,
         }

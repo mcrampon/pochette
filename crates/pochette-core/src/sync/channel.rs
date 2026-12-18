@@ -45,6 +45,12 @@ pub enum Error {
     Timeout,
     #[error("the other device hung up")]
     Closed,
+    /// It can't be reached: not on this network, or not answering.
+    #[error("{0}")]
+    Unreachable(String),
+    /// It said no, and why.
+    #[error("{0}")]
+    Refused(String),
     #[error("{0}")]
     Protocol(String),
 }

@@ -241,4 +241,8 @@
     <string name="add_folder">Añadir carpeta</string>
     <string name="folder_not_on_phone">Elige una carpeta del almacenamiento del teléfono o de su tarjeta: Pochette solo puede leer esas.</string>
     <string name="music_access_denied">Pochette necesita acceder a tu música para reproducirla. Puedes permitirlo en los ajustes de la app.</string>
+    <string name="on_device">En %1$s</string>
+    <string name="fetch_where">¿Dónde lo pongo?</string>
+    <string name="fetch_where_detail">Los álbumes de tus otros dispositivos van en una de las carpetas de tu biblioteca.</string>
+    <string name="fetch_no_folder">Primero añade una carpeta a tu biblioteca en los ajustes: los álbumes de tus otros dispositivos van ahí.</string>
 </resources>

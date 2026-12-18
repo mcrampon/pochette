@@ -2375,6 +2375,7 @@ dependencies = [
  "md5",
  "mdns-sd",
  "mpris-server",
+ "notify",
  "oo7",
  "pochette-core",
  "qobuz",
@@ -2422,6 +2423,7 @@ dependencies = [
 name = "pochette-ffi"
 version = "2.2.0"
 dependencies = [
+ "notify",
  "paranoid-android",
  "pochette-core",
  "qobuz",

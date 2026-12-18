@@ -328,7 +328,7 @@ fn home() -> Option<PathBuf> {
 }
 
 /// The folder as people read it: `~/Music` rather than `/home/someone/Music`.
-fn display(folder: &Path) -> String {
+pub(crate) fn display(folder: &Path) -> String {
     match home().and_then(|home| folder.strip_prefix(home).ok().map(Path::to_owned)) {
         Some(inside) if inside.as_os_str().is_empty() => "~".to_owned(),
         Some(inside) => format!("~/{}", inside.display()),

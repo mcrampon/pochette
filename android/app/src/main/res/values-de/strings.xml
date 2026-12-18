@@ -240,4 +240,8 @@
     <string name="add_folder">Ordner hinzufügen</string>
     <string name="folder_not_on_phone">Wähle einen Ordner im Speicher des Telefons oder auf seiner Karte: Nur diese kann Pochette lesen.</string>
     <string name="music_access_denied">Pochette braucht Zugriff auf deine Musik, um sie abzuspielen. Du kannst ihn in den Einstellungen der App erlauben.</string>
+    <string name="on_device">Auf %1$s</string>
+    <string name="fetch_where">Wohin damit?</string>
+    <string name="fetch_where_detail">Alben von deinen anderen Geräten landen in einem deiner Bibliotheksordner.</string>
+    <string name="fetch_no_folder">Füge zuerst in den Einstellungen einen Ordner zu deiner Bibliothek hinzu: Alben von deinen anderen Geräten landen dort.</string>
 </resources>

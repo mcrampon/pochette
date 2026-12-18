@@ -28,6 +28,11 @@ use qobuz::{
 
 use group::{CoverSource, LocalAlbum};
 use scan::Index;
+pub use scan::{INCOMPLETE, is_audio};
+
+/// In the library's folder, the covers of albums from other devices that the system wouldn't
+/// take beside their tracks, by album id: see [`crate::sync::transfer::Staging`].
+pub const RECEIVED: &str = "received";
 
 /// What local albums' ids start with: Qobuz's never do.
 pub const ALBUM_PREFIX: &str = "local-";
@@ -329,16 +334,16 @@ impl Worker {
     /// already: named after the album and the time its source changed, so that a new cover
     /// has a new address. `None` when there's none.
     fn cover(&self, album: &LocalAlbum) -> Option<PathBuf> {
+        // Kept apart, from another device: as it shows there, before a track's own picture.
+        if !matches!(album.cover_source, Some(CoverSource::Image(_)))
+            && let Some(kept) =
+                crate::sync::transfer::kept_cover(&self.shared.dir.join(RECEIVED), &album.album.id)
+        {
+            return Some(kept);
+        }
         let source = album.cover_source.as_ref()?;
         let (CoverSource::Image(path) | CoverSource::Embedded(path)) = source;
-        let modified = fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok()?
-            .duration_since(UNIX_EPOCH)
-            .ok()?
-            .as_secs();
-        let id = album.album.id.trim_start_matches(ALBUM_PREFIX);
-        let cover = self.covers_dir().join(format!("{id}-{modified}"));
+        let cover = cover_file(&self.covers_dir(), album)?;
         // Empty: there's no picture in that track, as last read.
         if let Ok(metadata) = fs::metadata(&cover) {
             return (metadata.len() > 0).then_some(cover);
@@ -408,6 +413,69 @@ impl Worker {
     }
 }
 
+/// Where the library puts `album`'s cover, in `covers_dir`: named after the album and the
+/// time its source changed, so that a new cover has a new name.
+fn cover_file(covers_dir: &Path, album: &LocalAlbum) -> Option<PathBuf> {
+    let (CoverSource::Image(path) | CoverSource::Embedded(path)) = album.cover_source.as_ref()?;
+    let modified = fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let id = album.album.id.trim_start_matches(ALBUM_PREFIX);
+    Some(covers_dir.join(format!("{id}-{modified}")))
+}
+
+/// A local album, as another device gets it: see [`shared`].
+#[derive(Debug, Clone)]
+pub struct SharedAlbum {
+    /// With its tracks, without its cover.
+    pub album: Album,
+    /// The folder it's in, whose layout its files keep.
+    pub folder: PathBuf,
+    /// Its tracks' files, in order, and its cover's when it's an image beside them.
+    pub files: Vec<PathBuf>,
+    /// Its cover, as the library took it out, if it did.
+    pub cover: Option<PathBuf>,
+}
+
+/// The local albums, as the library keeping what it read in `dir` last saw them: read from
+/// there, never scanned, as by the desktop's sync service, which runs apart from the app.
+#[must_use]
+pub fn shared(dir: &Path) -> Vec<SharedAlbum> {
+    let Some(index) = fs::read(dir.join("index.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Index>(&bytes).ok())
+    else {
+        return Vec::new();
+    };
+    let covers_dir = dir.join("covers");
+    group::albums(&index)
+        .into_iter()
+        .map(|local| {
+            let cover = cover_file(&covers_dir, &local)
+                .filter(|cover| fs::metadata(cover).is_ok_and(|metadata| metadata.len() > 0));
+            let mut files: Vec<PathBuf> = local
+                .album
+                .tracks
+                .iter()
+                .flat_map(|page| &page.items)
+                .filter_map(|track| local.files.get(&track.id).cloned())
+                .collect();
+            if let Some(CoverSource::Image(image)) = &local.cover_source {
+                files.push(image.clone());
+            }
+            SharedAlbum {
+                album: local.album,
+                folder: local.folder,
+                files,
+                cover,
+            }
+        })
+        .collect()
+}
+
 /// The picture inside the audio file at `path`: its front cover, else the first.
 fn embedded_picture(path: &Path) -> Option<Vec<u8>> {
     let file = Probe::open(path)
@@ -428,4 +496,4 @@ fn embedded_picture(path: &Path) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

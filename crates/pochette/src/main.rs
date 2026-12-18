@@ -111,6 +111,7 @@ fn tell_core_the_platform() {
     pochette_core::init(pochette_core::Platform {
         data_dir: glib::user_data_dir().join("pochette"),
         state_dir: glib::user_state_dir().join("pochette"),
+        cache_dir: covers::app_cache_dir(),
         device_name: device_name.to_owned(),
         // What logs were named after before devices had keys: keep it, to find them.
         file_name: pochette_core::file_name(&glib::host_name()),

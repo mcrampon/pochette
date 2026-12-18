@@ -68,6 +68,13 @@ impl Report {
         Self::new(client, track, format_id, None, true, false)
     }
 
+    /// `track` started, from the user's own files: Qobuz never hears of it, the play history
+    /// does.
+    #[must_use]
+    pub fn start_local(track: &Track) -> Self {
+        Self::new(None, track, 0, None, false, false)
+    }
+
     fn new(
         client: Option<Client>,
         track: &Track,

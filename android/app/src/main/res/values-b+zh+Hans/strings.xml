@@ -233,4 +233,8 @@
     <string name="add_folder">添加文件夹</string>
     <string name="folder_not_on_phone">请选择手机存储或存储卡中的文件夹：Pochette 只能读取这些位置。</string>
     <string name="music_access_denied">Pochette 需要访问你的音乐才能播放。你可以在应用设置中允许访问。</string>
+    <string name="on_device">在 %1$s 上</string>
+    <string name="fetch_where">要放在哪里？</string>
+    <string name="fetch_where_detail">来自你其他设备的专辑会放在你的某个资料库文件夹中。</string>
+    <string name="fetch_no_folder">请先在设置中为资料库添加一个文件夹：来自你其他设备的专辑会放在那里。</string>
 </resources>

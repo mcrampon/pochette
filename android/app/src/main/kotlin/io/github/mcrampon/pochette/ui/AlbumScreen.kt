@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mcrampon.pochette.R
+import io.github.mcrampon.pochette.folderLabel
 import io.github.mcrampon.pochette.core.AlbumCard
 import io.github.mcrampon.pochette.core.AlbumPage
 import io.github.mcrampon.pochette.core.PochetteException
@@ -88,6 +89,12 @@ class AlbumActions(
     /** Stop downloading the album, and remove what's there of it. */
     val cancelDownload: () -> Unit,
     val removeDownload: () -> Unit,
+    /** Whether the album is on another device, and not here. */
+    val isRemote: () -> Boolean,
+    /** The library folders, as paths on the phone: an album from another device goes in one. */
+    val folders: () -> List<String>,
+    /** Fetch the album from the device it's on, into a library folder. */
+    val fetch: (AlbumPage, folder: String) -> Unit,
     val back: () -> Unit,
 )
 
@@ -163,9 +170,19 @@ fun AlbumScreen(
     /** Changes as the plays do, here or on another device. */
     playsVersion: Int,
     downloadState: DownloadState,
+    /** Changes as the local albums do, or the other devices': one fetched is here. */
+    localVersion: Int,
     actions: AlbumActions,
 ) {
     var removing by remember { mutableStateOf(false) }
+    // Fetching from another device, into which library folder.
+    var fetching by remember { mutableStateOf<AlbumPage?>(null) }
+    fetching?.let { remote ->
+        FolderDialog(actions.folders(), onPick = { folder ->
+            fetching = null
+            actions.fetch(remote, folder)
+        }, onDismiss = { fetching = null })
+    }
     if (removing) {
         AlertDialog(
             onDismissRequest = { removing = false },
@@ -181,7 +198,9 @@ fun AlbumScreen(
         )
     }
     var attempt by remember { mutableIntStateOf(0) }
-    val load by produceState<Load>(Load.Pending, id, attempt) {
+    // Once fetched, it's here: its page changes.
+    val remote = remember(id, localVersion) { actions.isRemote() }
+    val load by produceState<Load>(Load.Pending, id, attempt, remote) {
         value =
             try {
                 Load.Done(actions.load())
@@ -204,6 +223,11 @@ fun AlbumScreen(
         }
         actions.download(album)
     }
+    val fetch = { remotePage: AlbumPage ->
+        val folders = actions.folders()
+        if (folders.size == 1) actions.fetch(remotePage, folders.first()) else fetching = remotePage
+    }
+    val remotePage = page?.takeIf { it.deviceId != null }
 
     Scaffold(
         topBar = {
@@ -219,6 +243,10 @@ fun AlbumScreen(
                     val qobuz = card != null && !isLocalAlbum(card.id)
                     if (qobuz && card.streamable) {
                         DownloadButton(downloadState, onDownload = { download(card) }, onCancel = actions.cancelDownload, onRemove = { removing = true })
+                    }
+                    // On another device: fetched to play.
+                    if (remotePage != null) {
+                        DownloadButton(downloadState, onDownload = { fetch(remotePage) }, onCancel = actions.cancelDownload, onRemove = {})
                     }
                     if (qobuz) {
                         IconButton(onClick = { shareAlbum(context, card) }) {
@@ -245,7 +273,7 @@ fun AlbumScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                 item {
-                    Header(card, page, ours, now, playsVersion, actions)
+                    Header(card, page, ours, now, playsVersion, actions, onFetch = remotePage?.let { { fetch(it) } }.takeIf { downloadState == DownloadState.None })
                 }
                 when (val current = load) {
                     Load.Pending ->
@@ -270,7 +298,11 @@ fun AlbumScreen(
                             }
                         }
                     is Load.Done -> {
-                        tracks(current.page, playing = now?.trackId.takeIf { ours }, onPlay = { actions.play(current.page, it) })
+                        tracks(
+                            current.page,
+                            playing = now?.trackId.takeIf { ours },
+                            onPlay = if (current.page.deviceId == null) { track: ULong -> actions.play(current.page, track) } else null,
+                        )
                         about(current.page)
                     }
                 }
@@ -281,7 +313,16 @@ fun AlbumScreen(
 }
 
 @Composable
-private fun Header(card: AlbumCard?, page: AlbumPage?, ours: Boolean, now: NowPlaying?, playsVersion: Int, actions: AlbumActions) {
+private fun Header(
+    card: AlbumCard?,
+    page: AlbumPage?,
+    ours: Boolean,
+    now: NowPlaying?,
+    playsVersion: Int,
+    actions: AlbumActions,
+    /** Fetch it from the device it's on, when it's there and not coming. */
+    onFetch: (() -> Unit)?,
+) {
     val plays = remember(playsVersion, page) { actions.plays() }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -324,18 +365,29 @@ private fun Header(card: AlbumCard?, page: AlbumPage?, ours: Boolean, now: NowPl
             }
         }
         val playing = ours && now?.playing == true
-        Button(
-            onClick = { if (ours) actions.playPause() else page?.let { actions.play(it, null) } },
-            enabled = page?.tracks?.any { it.streamable } == true,
-            modifier = Modifier.padding(top = 12.dp),
-        ) {
-            Icon(
-                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(if (playing) R.string.pause else R.string.play))
+        val device = page?.device
+        if (device != null) {
+            Dim(stringResource(R.string.on_device, device))
+            // Coming, the top bar says how far.
+            Button(onClick = { onFetch?.invoke() }, enabled = onFetch != null, modifier = Modifier.padding(top = 12.dp)) {
+                Icon(painterResource(R.drawable.ic_download), contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.download))
+            }
+        } else {
+            Button(
+                onClick = { if (ours) actions.playPause() else page?.let { actions.play(it, null) } },
+                enabled = page?.tracks?.any { it.streamable } == true,
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (playing) R.string.pause else R.string.play))
+            }
         }
         if (ours && now?.error != null) {
             Text(stringResource(now.error), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -349,8 +401,44 @@ private fun Dim(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/**
+ * Which library folder an album from another device goes in, `folders` as paths on the phone: none yet, it says where
+ * to add one.
+ */
+@Composable
+private fun FolderDialog(folders: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.fetch_where)) },
+        text = {
+            if (folders.isEmpty()) {
+                Text(stringResource(R.string.fetch_no_folder))
+            } else {
+                Column {
+                    Text(stringResource(R.string.fetch_where_detail), modifier = Modifier.padding(bottom = 8.dp))
+                    for (folder in folders) {
+                        Text(
+                            folderLabel(folder),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onPick(folder) }
+                                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** The tracks, under a heading per disc when there are several, and per work for classical pieces. */
-private fun LazyListScope.tracks(page: AlbumPage, playing: ULong?, onPlay: (ULong) -> Unit) {
+/** The tracks, which play from `onPlay`, if they can. */
+private fun LazyListScope.tracks(page: AlbumPage, playing: ULong?, onPlay: ((ULong) -> Unit)?) {
     var disc = 0u
     var work: String? = null
     for (track in page.tracks) {
@@ -375,18 +463,18 @@ private fun LazyListScope.tracks(page: AlbumPage, playing: ULong?, onPlay: (ULon
         }
         work = trackWork
         item(key = track.id.toString()) {
-            Track(track, page.card.artist, playing = track.id == playing, onClick = { onPlay(track.id) })
+            Track(track, page.card.artist, playing = track.id == playing, onClick = onPlay?.let { { it(track.id) } })
         }
     }
 }
 
 @Composable
-private fun Track(track: TrackRow, albumArtist: String, playing: Boolean, onClick: () -> Unit) {
+private fun Track(track: TrackRow, albumArtist: String, playing: Boolean, onClick: (() -> Unit)?) {
     val color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = track.streamable, onClick = onClick)
+            .clickable(enabled = track.streamable && onClick != null, onClick = { onClick?.invoke() })
             .alpha(if (track.streamable) 1f else 0.4f)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

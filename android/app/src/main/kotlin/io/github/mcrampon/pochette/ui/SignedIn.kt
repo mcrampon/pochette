@@ -102,7 +102,7 @@ fun SignedIn(model: AppModel, offline: Boolean) {
             MenuActions(
                 offline = offline,
                 // Something to listen to offline: albums downloaded, or the user's own.
-                canGoOffline = downloads.done.isNotEmpty() || library.hasLocal,
+                canGoOffline = downloads.done.isNotEmpty() || library.hasHere,
                 inSettings = navigation.inSettings,
                 goOffline = model::goOffline,
                 goOnline = model::goOnline,
@@ -201,6 +201,7 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
         }
         is Screen.Album -> {
             val downloads by model.downloads.collectAsStateWithLifecycle()
+            val localVersion by model.localVersion.collectAsStateWithLifecycle()
             val going = screen.id in downloads.going
             val download =
                 when {
@@ -214,6 +215,7 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                 now,
                 plays,
                 download,
+                localVersion,
                 AlbumActions(
                     load = { model.album(screen.id) },
                     plays = { model.plays(screen.id) },
@@ -225,6 +227,9 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                     download = model::download,
                     cancelDownload = { model.cancelDownload(screen.id) },
                     removeDownload = { model.removeDownload(screen.id) },
+                    isRemote = { model.isRemote(screen.id) },
+                    folders = { model.libraryFolders },
+                    fetch = model::fetch,
                     back = back,
                 ),
             )

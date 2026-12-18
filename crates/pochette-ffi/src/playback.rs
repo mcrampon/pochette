@@ -163,15 +163,12 @@ impl Pochette {
     /// The track started playing from `stream`: Qobuz hears of it. The album is one whose
     /// page was loaded, by [`Pochette::album`].
     pub fn start_listening(&self, album_id: &str, stream: &Stream) -> Result<Arc<Listening>> {
-        // The user's own files: neither Qobuz nor the play history hear of them, for now.
-        if pochette_core::local::is_local_track(stream.track_id) {
-            return Ok(Arc::new(Listening {
-                inner: Arc::clone(&self.inner),
-                state: Mutex::new(None),
-            }));
-        }
+        // The user's own files: the play history hears of them, Qobuz doesn't.
+        let own = pochette_core::local::is_local_track(stream.track_id);
         // Offline, a download's reports wait for Qobuz to be in reach.
-        let client = if stream.local {
+        let client = if own {
+            None
+        } else if stream.local {
             self.inner.client().ok()
         } else {
             Some(self.inner.client()?)
@@ -197,6 +194,7 @@ impl Pochette {
                 message: format!("Track {} isn't on album {album_id}", stream.track_id),
             })?;
         let mut report = match client {
+            _ if own => Report::start_local(&tracks[index]),
             Some(client) if !stream.local => Report::start(client, &tracks[index], &stream.file()),
             client => Report::start_downloaded(client, &tracks[index], stream.format_id),
         };

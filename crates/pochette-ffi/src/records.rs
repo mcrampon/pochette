@@ -112,6 +112,10 @@ pub struct AlbumPage {
     /// What to multiply its samples by to play it as loud as the other albums: below 1 turns
     /// it down. `None` when Qobuz didn't measure it.
     pub gain: Option<f32>,
+    /// The device it's on, by id and name, when it's on another and not here: it plays once
+    /// fetched.
+    pub device_id: Option<String>,
+    pub device: Option<String>,
 }
 
 impl AlbumPage {
@@ -151,6 +155,8 @@ impl AlbumPage {
             tracks,
             plays: plays.into(),
             gain,
+            device_id: None,
+            device: None,
         }
     }
 }
