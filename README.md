@@ -33,6 +33,9 @@ and is not affiliated with Qobuz.
   by genre
 - **Offline listening**, on Android: download albums, on Wi-Fi or not, in a quality of their
   own, and play them with no connection
+- **Your own music files**, among your albums, from the folders you pick in Settings, and
+  sent between your devices when you ask
+- **Same loudness** for every album, from Qobuz's ReplayGain, each turned up or down as a whole
 - **Listening stats**: your top albums, artists and genres, and how much you listened, by
   day, month or year
 - **Lyrics** that follow the song, looked up on [LRCLIB](https://lrclib.net) while you show them
@@ -157,6 +160,10 @@ computers can't sync.
 On Android, Settings is in the Albums tab's menu, and pairs the same way. The phone syncs while
 the app is open or playing, and, unless you turn it off, every 15 minutes or so on Wi-Fi with
 the app closed, as often as Android lets it.
+
+Paired devices also show each other the albums in their music folders. Such an album has a
+Download button: it comes into your music folder, or the one you pick if you have several,
+under `<artist>/<album>`. On Android, it downloads on Wi-Fi, in the background.
 
 ## Privacy
 

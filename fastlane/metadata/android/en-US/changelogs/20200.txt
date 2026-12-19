@@ -1,0 +1,1 @@
+Play your own music files, from folders you pick in Settings, among your albums, with a Local filter. Albums on your paired computers show too, and download to your phone on Wi-Fi when you ask. Albums play at the same loudness, a setting on by default. Plays of your own files count in your stats, and aren't sent to Qobuz.

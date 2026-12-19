@@ -20,7 +20,8 @@
       <li>Albums: your saved albums, to search, filter by genre and decade, sort, or play at random</li>
       <li>Discover: Qobuz's new releases, press awards and ideal discography, by genre</li>
       <li>Listening stats: your top albums, artists and genres, and how much you listened, by month or year</li>
-      <li>Devices: your plays synced between your computers on the same network, even while Pochette is closed</li>
+      <li>Your own music files, among your albums, from the folders you pick</li>
+      <li>Devices: your plays synced between your computers on the same network, even while Pochette is closed, and your own albums sent between them when you ask</li>
       <li>Lyrics that follow the song, looked up on LRCLIB while you show them</li>
       <li>Hi-Res streaming, up to what your subscription allows</li>
       <li>Media keys and desktop media controls, through MPRIS</li>
@@ -77,6 +78,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.3.0" date="2026-12-19">
+      <description>
+        <ul>
+          <li>New: your own music files, from folders picked in Settings, among your albums, with a Local filter, and updated as they change</li>
+          <li>New: the albums of your paired devices' own files, to download into your music folder when you ask</li>
+          <li>New: albums play at the same loudness, from Qobuz's ReplayGain, as a setting on by default</li>
+          <li>Plays of your own files count in your stats, and are never sent to Qobuz</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-03">
       <description>
         <ul>

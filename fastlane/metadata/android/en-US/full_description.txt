@@ -5,7 +5,8 @@
 <li><b>Discover</b>: Qobuz's new releases, press awards and ideal discography, by genre</li>
 <li><b>Search</b> for albums and artists, and browse artists' releases</li>
 <li><b>Listening stats</b>: your top albums, artists and genres, and how much you listened, by day, month or year</li>
-<li><b>Devices</b>: your plays synced with your computers running Pochette on the same network, from time to time even while the app is closed</li>
+<li><b>Your own music files</b>, among your albums, from the folders you pick</li>
+<li><b>Devices</b>: your plays synced with your computers running Pochette on the same network, from time to time even while the app is closed, and your own albums sent between them when you ask</li>
 <li><b>Lyrics</b> that follow the song, looked up on <a href="https://lrclib.net">LRCLIB</a> while you show them</li>
 <li><b>Hi-Res</b> streaming, up to what your subscription allows, without gaps between tracks</li>
 <li>Controls in the notification and on the lock screen, and Material You colors</li>
