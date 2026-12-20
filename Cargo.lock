@@ -2381,6 +2381,7 @@ dependencies = [
  "qobuz",
  "relm4",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "snow",

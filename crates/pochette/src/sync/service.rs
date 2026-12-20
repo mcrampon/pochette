@@ -2,9 +2,10 @@
 //! process of its own, which the app talks to over D-Bus. It runs while Pochette is open,
 //! and, if the user wants, while it's closed, started with their session.
 
-use std::{process::ExitCode, time::Duration};
+use std::{process::ExitCode, sync::Arc, time::Duration};
 
 use pochette_core::sync::Engine;
+use tokio::sync::Notify;
 
 use super::{OBJECT_PATH, autostart, bus_name};
 
@@ -35,6 +36,7 @@ pub fn run() -> ExitCode {
 
 async fn serve() -> Result<(), String> {
     let engine = Engine::new()?;
+    let quit = Arc::new(Notify::new());
     // The name first: if another service holds it, this one leaves before going on the
     // network.
     // Neither taking the name from one, nor letting another take it: zbus does both unless
@@ -43,7 +45,13 @@ async fn serve() -> Result<(), String> {
         .name(bus_name())
         .replace_existing_names(false)
         .allow_name_replacements(false)
-        .serve_at(OBJECT_PATH, Bus(engine.clone()))
+        .serve_at(
+            OBJECT_PATH,
+            Bus {
+                engine: engine.clone(),
+                quit: Arc::clone(&quit),
+            },
+        )
         .build()
         .await;
     let bus = match bus {
@@ -61,7 +69,13 @@ async fn serve() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let app_id = zbus::names::BusName::try_from(crate::app_id()).expect("the app id is a bus name");
     loop {
-        tokio::time::sleep(LIFECYCLE_EVERY).await;
+        tokio::select! {
+            () = tokio::time::sleep(LIFECYCLE_EVERY) => {}
+            () = quit.notified() => {
+                tracing::info!("asked to quit, for a newer service");
+                break;
+            }
+        }
         // No answer: the session bus is gone, as when the user logged out.
         let asked =
             tokio::time::timeout(LIFECYCLE_EVERY, dbus.name_has_owner(app_id.clone())).await;
@@ -80,52 +94,68 @@ async fn serve() -> Result<(), String> {
 }
 
 /// The service, to the app, on the session bus, as `INTERFACE`.
-struct Bus(Engine);
+struct Bus {
+    engine: Engine,
+    /// Told when the app asks the service to quit.
+    quit: Arc<Notify>,
+}
 
 #[zbus::interface(name = "io.github.mcrampon.Pochette.Sync1")]
 impl Bus {
+    /// The version of Pochette this service runs: an app of a newer one replaces it. Services
+    /// before 2.3.1 don't have it.
+    #[expect(clippy::unused_self, reason = "D-Bus methods are called on the object")]
+    fn version(&self) -> String {
+        env!("CARGO_PKG_VERSION").to_owned()
+    }
+
+    /// Stop, for a newer service to take over.
+    fn quit(&self) {
+        self.quit.notify_one();
+    }
+
     /// What's going on, as JSON: see `Status`.
     fn status(&self) -> String {
-        serde_json::to_string(&self.0.status()).unwrap_or_default()
+        serde_json::to_string(&self.engine.status()).unwrap_or_default()
     }
 
     fn set_pairable(&self, pairable: bool) {
-        self.0.set_pairable(pairable);
+        self.engine.set_pairable(pairable);
     }
 
     /// Pair with a device nearby, by its id, or at an address.
     fn pair(&self, target: String) {
-        self.0.pair(target);
+        self.engine.pair(target);
     }
 
     /// Whether the user confirmed the code.
     fn answer_pairing(&self, accept: bool) {
-        self.0.answer_pairing(accept);
+        self.engine.answer_pairing(accept);
     }
 
     /// Forget how the last pairing went.
     fn dismiss_pairing(&self) {
-        self.0.dismiss_pairing();
+        self.engine.dismiss_pairing();
     }
 
     fn forget(&self, id: &str) {
-        self.0.forget(id);
+        self.engine.forget(id);
     }
 
     /// Sync with every device now, as after the logs changed.
     fn sync_now(&self) {
-        self.0.sync_now();
+        self.engine.sync_now();
     }
 
     /// Fetch album `album` from device `peer` into the library folder `library`: the status
     /// says how it goes.
     fn fetch(&self, peer: String, album: String, library: String) {
-        self.0
+        self.engine
             .start_fetch(peer, album, std::path::PathBuf::from(library));
     }
 
     /// Stop fetching album `album`, or forget it was.
     fn dismiss_fetch(&self, album: &str) {
-        self.0.dismiss_fetch(album);
+        self.engine.dismiss_fetch(album);
     }
 }

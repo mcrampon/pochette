@@ -46,9 +46,11 @@ impl Client {
             .map_err(zbus::Error::from)?)
     }
 
-    /// Start the service, unless it's running.
+    /// Start the service, unless it's running. One of an older Pochette, as when the user
+    /// updated it while the service ran, is stopped first, so that a new one takes over: it
+    /// would otherwise run until the session ends, unable to do all the app asks of it.
     pub async fn start(&self) -> Result<(), Error> {
-        if self.is_running().await? {
+        if self.is_running().await? && (!self.is_older().await || !self.stop_older().await?) {
             return Ok(());
         }
         spawn().map_err(|err| Error::Start(err.to_string()))?;
@@ -60,6 +62,60 @@ impl Client {
             }
         }
         Err(Error::Start(tr!("sync-no-answer")))
+    }
+
+    /// Whether the service running is of an older Pochette than this one.
+    async fn is_older(&self) -> bool {
+        match self.call::<String>("Version", &()).await {
+            Ok(version) => is_older(&version, env!("CARGO_PKG_VERSION")),
+            // Those before 2.3.1 can't say.
+            Err(err) => is_unknown_method(&err),
+        }
+    }
+
+    /// Stop the older service running: whether it stopped.
+    async fn stop_older(&self) -> Result<bool, Error> {
+        tracing::info!("replacing an older sync service");
+        match self.call::<()>("Quit", &()).await {
+            // Those before 2.3.1 can't be asked: stopped by their process id instead, which an
+            // app in Flatpak can't reach. There, it stops when the session ends.
+            Err(err) if is_unknown_method(&err) => {
+                if super::in_flatpak() || !self.kill().await {
+                    tracing::info!("cannot stop the older sync service: it stops with the session");
+                    return Ok(false);
+                }
+            }
+            // It may go before it answers.
+            Ok(()) | Err(_) => {}
+        }
+        let asked = tokio::time::Instant::now();
+        while asked.elapsed() < START_TIMEOUT {
+            if !self.is_running().await? {
+                return Ok(true);
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        tracing::warn!("the older sync service is still running");
+        Ok(false)
+    }
+
+    /// Stop the service by its process id: whether it was told to. Only if it's Pochette, as
+    /// any program could hold its name.
+    async fn kill(&self) -> bool {
+        let pid = async {
+            let dbus = zbus::fdo::DBusProxy::new(&self.bus).await.ok()?;
+            let name = zbus::names::BusName::try_from(bus_name()).ok()?;
+            dbus.get_connection_unix_process_id(name).await.ok()
+        }
+        .await;
+        let Some(pid) = pid
+            .filter(|pid| is_pochette(*pid))
+            .and_then(|pid| i32::try_from(pid).ok())
+            .and_then(rustix::process::Pid::from_raw)
+        else {
+            return false;
+        };
+        rustix::process::kill_process(pid, rustix::process::Signal::TERM).is_ok()
     }
 
     async fn call<R>(
@@ -120,6 +176,38 @@ impl Client {
     }
 }
 
+/// Whether the call failed because the service doesn't have the method: one of an older
+/// Pochette.
+fn is_unknown_method(err: &Error) -> bool {
+    match err {
+        // As zbus reads D-Bus's own errors.
+        Error::Bus(zbus::Error::FDO(err)) => matches!(**err, zbus::fdo::Error::UnknownMethod(_)),
+        Error::Bus(zbus::Error::MethodError(name, _, _)) => {
+            name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod"
+        }
+        _ => false,
+    }
+}
+
+/// Whether `version` comes before `than`, as 2.3.0 before 2.10.0.
+fn is_older(version: &str, than: &str) -> bool {
+    let numbers = |version: &str| -> Vec<u64> {
+        version
+            .split('.')
+            .map(|number| number.parse().unwrap_or(0))
+            .collect()
+    };
+    numbers(version) < numbers(than)
+}
+
+/// Whether the process `pid` runs Pochette, as far as Linux tells.
+fn is_pochette(pid: u32) -> bool {
+    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| {
+        exe.file_name()
+            .is_some_and(|name| name.to_string_lossy().contains("pochette"))
+    })
+}
+
 /// Start the service, apart from the app: in its own process group, so that it stays when
 /// the app's terminal closes, as it may run while the app is closed. In Flatpak, in a
 /// sandbox of its own, which stays when the app's ends.
@@ -165,4 +253,19 @@ pub fn start_if_paired() {
             tracing::warn!("{err}");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_older;
+
+    #[test]
+    fn tells_an_older_version() {
+        assert!(is_older("2.3.0", "2.3.1"));
+        assert!(is_older("2.3.0", "2.10.0"));
+        assert!(is_older("1.9.9", "2.0.0"));
+        assert!(!is_older("2.3.1", "2.3.1"));
+        assert!(!is_older("2.4.0", "2.3.1"));
+        assert!(!is_older("10.0.0", "9.9.9"));
+    }
 }

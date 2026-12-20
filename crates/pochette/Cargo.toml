@@ -23,6 +23,8 @@ mpris-server.workspace = true
 mdns-sd.workspace = true
 snow.workspace = true
 zbus.workspace = true
+# To stop a sync service of an older Pochette, which can't be asked to.
+rustix = { version = "1", features = ["process"] }
 md5.workspace = true
 base64.workspace = true
 serde.workspace = true
