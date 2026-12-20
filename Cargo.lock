@@ -2366,7 +2366,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "pochette"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "base64",
  "futures-util",
@@ -2395,7 +2395,7 @@ dependencies = [
 
 [[package]]
 name = "pochette-core"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "base64",
  "fluent-bundle",
@@ -2422,7 +2422,7 @@ dependencies = [
 
 [[package]]
 name = "pochette-ffi"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "notify",
  "paranoid-android",
@@ -2514,7 +2514,7 @@ dependencies = [
 
 [[package]]
 name = "qobuz"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "base64",
  "md5",

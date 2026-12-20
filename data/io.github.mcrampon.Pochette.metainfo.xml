@@ -78,6 +78,13 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.3.1" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Fixed: after an update, the sync service of the previous version kept running until the session ended, so albums from other devices didn't show. Pochette now replaces it when it starts; in Flatpak, from this version on</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-19">
       <description>
         <ul>
