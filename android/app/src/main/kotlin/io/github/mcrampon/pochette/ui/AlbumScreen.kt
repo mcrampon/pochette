@@ -91,6 +91,10 @@ class AlbumActions(
     val removeDownload: () -> Unit,
     /** Whether the album is on another device, and not here. */
     val isRemote: () -> Boolean,
+    /** Whether the album came from another device, and is here. */
+    val isReceived: () -> Boolean,
+    /** Remove the album, which came from another device, from the phone. */
+    val removeReceived: () -> Unit,
     /** The library folders, as paths on the phone: an album from another device goes in one. */
     val folders: () -> List<String>,
     /** Fetch the album from the device it's on, into a library folder. */
@@ -197,9 +201,28 @@ fun AlbumScreen(
             dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    var removingCopy by remember { mutableStateOf(false) }
+    if (removingCopy) {
+        AlertDialog(
+            onDismissRequest = { removingCopy = false },
+            title = { Text(stringResource(R.string.remove_copy_question)) },
+            text = { Text(stringResource(R.string.remove_copy_detail)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingCopy = false
+                    actions.removeReceived()
+                    // Its page shows what's here no more.
+                    actions.back()
+                }) { Text(stringResource(R.string.remove)) }
+            },
+            dismissButton = { TextButton(onClick = { removingCopy = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     var attempt by remember { mutableIntStateOf(0) }
     // Once fetched, it's here: its page changes.
     val remote = remember(id, localVersion) { actions.isRemote() }
+    // Fetched from another device: its copy here can go.
+    val received = remember(id, localVersion) { actions.isReceived() }
     val load by produceState<Load>(Load.Pending, id, attempt, remote) {
         value =
             try {
@@ -247,6 +270,8 @@ fun AlbumScreen(
                     // On another device: fetched to play.
                     if (remotePage != null) {
                         DownloadButton(downloadState, onDownload = { fetch(remotePage) }, onCancel = actions.cancelDownload, onRemove = {})
+                    } else if (received) {
+                        DownloadButton(DownloadState.Done, onDownload = {}, onCancel = {}, onRemove = { removingCopy = true })
                     }
                     if (qobuz) {
                         IconButton(onClick = { shareAlbum(context, card) }) {

@@ -8,13 +8,14 @@ pub mod channel;
 pub mod device;
 mod engine;
 pub mod protocol;
+pub mod received;
 pub mod transfer;
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub use engine::{Engine, has_peers};
+pub use engine::{Engine, Receiving, has_peers};
 
 /// The port devices listen on, unless it's taken. Fixed, for firewalls to let it
 /// through.

@@ -174,6 +174,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Whether album `id` is on another device, and not here: it plays once fetched. */
     fun isRemote(id: String): Boolean = core.isRemoteAlbum(id)
 
+    /** Whether album `id` came from another device, and is here: its copy can be removed. */
+    fun isReceived(id: String): Boolean = core.isReceivedAlbum(id)
+
+    /** Remove album `id`, which came from another device, from the phone. */
+    fun removeReceived(id: String) {
+        try {
+            core.removeReceivedAlbum(id, libraryFolders)
+        } catch (err: PochetteException) {
+            _notice.value = err.message
+        }
+    }
+
     /** Goes up each time the local albums change, or those of the other devices: an album fetched is here. */
     private val _localVersion = MutableStateFlow(0)
     val localVersion: StateFlow<Int> = _localVersion.asStateFlow()

@@ -210,6 +210,8 @@
     <string name="downloaded_remove">Scaricato: tocca per rimuovere</string>
     <string name="remove_download_question">Rimuovere il download?</string>
     <string name="remove_download_detail">L\'album avrà di nuovo bisogno di una connessione per essere riprodotto.</string>
+    <string name="remove_copy_question">Rimuovere l\'album da questo telefono?</string>
+    <string name="remove_copy_detail">I suoi file verranno eliminati dal telefono. Se l\'altro dispositivo lo ha ancora, potrai scaricarlo di nuovo.</string>
     <string name="remove">Rimuovi</string>
     <string name="downloads">Download</string>
     <!-- %1$s: il titolo dell'album. -->

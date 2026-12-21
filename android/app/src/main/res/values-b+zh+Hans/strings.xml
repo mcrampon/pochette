@@ -205,6 +205,8 @@
     <string name="downloaded_remove">已下载：点按即可删除</string>
     <string name="remove_download_question">删除已下载的专辑？</string>
     <string name="remove_download_detail">删除后，播放这张专辑将再次需要网络连接。</string>
+    <string name="remove_copy_question">从这部手机删除这张专辑？</string>
+    <string name="remove_copy_detail">专辑文件将从手机中删除。如果你的其他设备上还有这张专辑，可以再次下载。</string>
     <string name="remove">删除</string>
     <string name="downloads">下载</string>
     <string name="downloading">正在下载“%1$s”</string>

@@ -212,6 +212,8 @@
     <string name="downloaded_remove">Pobrano: dotknij, aby usunąć</string>
     <string name="remove_download_question">Usunąć pobrany album?</string>
     <string name="remove_download_detail">Album znów będzie wymagał połączenia do odtwarzania.</string>
+    <string name="remove_copy_question">Usunąć album z tego telefonu?</string>
+    <string name="remove_copy_detail">Jego pliki zostaną usunięte z telefonu. Jeśli drugie urządzenie nadal go ma, możesz pobrać go ponownie.</string>
     <string name="remove">Usuń</string>
     <string name="downloads">Pobrane</string>
     <string name="downloading">Pobieranie „%1$s”</string>

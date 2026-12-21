@@ -163,7 +163,9 @@ the app closed, as often as Android lets it.
 
 Paired devices also show each other the albums in their music folders. Such an album has a
 Download button: it comes into your music folder, or the one you pick if you have several,
-under `<artist>/<album>`. On Android, it downloads on Wi-Fi, in the background.
+under `<artist>/<album>`. On Android, it downloads on Wi-Fi, in the background. Tracks added
+to the album on the other device later come on their own. On Android, the album's Downloaded
+button removes it from the phone.
 
 ## Privacy
 

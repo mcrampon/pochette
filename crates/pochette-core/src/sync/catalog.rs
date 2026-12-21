@@ -212,6 +212,13 @@ pub async fn ask(
     Ok(changed)
 }
 
+/// The albums of device `id`, kept in `peers_dir`, as last heard, without their covers.
+pub(crate) fn albums_of(peers_dir: &Path, id: &str) -> Vec<Album> {
+    read(&kept_path(peers_dir, id))
+        .map(|kept| kept.albums.into_iter().map(|entry| entry.album).collect())
+        .unwrap_or_default()
+}
+
 /// Forget the albums of device `id`.
 pub fn forget(peers_dir: &Path, id: &str) {
     let _ = fs::remove_file(kept_path(peers_dir, id));

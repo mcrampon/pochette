@@ -193,6 +193,8 @@
     <string name="downloaded_remove">Baixado: toque para remover</string>
     <string name="remove_download_question">Remover o download?</string>
     <string name="remove_download_detail">O álbum vai precisar de conexão de novo para tocar.</string>
+    <string name="remove_copy_question">Remover o álbum deste celular?</string>
+    <string name="remove_copy_detail">Os arquivos dele serão apagados do celular. Se o seu outro dispositivo ainda tiver o álbum, dá para baixá-lo de novo.</string>
     <string name="remove">Remover</string>
     <!-- O canal de uma notificação, e a seção das Configurações. -->
     <string name="downloads">Downloads</string>

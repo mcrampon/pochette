@@ -228,6 +228,8 @@ private fun Screen(model: AppModel, screen: Screen, now: NowPlaying?, offline: B
                     cancelDownload = { model.cancelDownload(screen.id) },
                     removeDownload = { model.removeDownload(screen.id) },
                     isRemote = { model.isRemote(screen.id) },
+                    isReceived = { model.isReceived(screen.id) },
+                    removeReceived = { model.removeReceived(screen.id) },
                     folders = { model.libraryFolders },
                     fetch = model::fetch,
                     back = back,

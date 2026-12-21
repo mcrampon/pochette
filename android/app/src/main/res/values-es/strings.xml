@@ -210,6 +210,8 @@
     <string name="downloaded_remove">Descargado: toca para quitar</string>
     <string name="remove_download_question">¿Quitar la descarga?</string>
     <string name="remove_download_detail">El álbum volverá a necesitar conexión para reproducirse.</string>
+    <string name="remove_copy_question">¿Quitar el álbum de este teléfono?</string>
+    <string name="remove_copy_detail">Sus archivos se borrarán del teléfono. Si tu otro dispositivo aún lo tiene, podrás descargarlo de nuevo.</string>
     <string name="remove">Quitar</string>
     <string name="downloads">Descargas</string>
     <!-- %1$s: el título del álbum. -->

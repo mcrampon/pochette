@@ -180,6 +180,8 @@
     <string name="downloaded_remove">Downloaded: tap to remove</string>
     <string name="remove_download_question">Remove the Download?</string>
     <string name="remove_download_detail">The album will need a connection again to play.</string>
+    <string name="remove_copy_question">Remove the album from this phone?</string>
+    <string name="remove_copy_detail">Its files will be deleted from the phone. If your other device still has it, you can download it again.</string>
     <string name="remove">Remove</string>
     <!-- A notification's channel, and the Settings section. -->
     <string name="downloads">Downloads</string>

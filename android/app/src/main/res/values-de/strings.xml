@@ -209,6 +209,8 @@
     <string name="downloaded_remove">Heruntergeladen: Tippe zum Entfernen</string>
     <string name="remove_download_question">Download entfernen?</string>
     <string name="remove_download_detail">Das Album braucht zum Abspielen dann wieder eine Verbindung.</string>
+    <string name="remove_copy_question">Album von diesem Telefon entfernen?</string>
+    <string name="remove_copy_detail">Seine Dateien werden vom Telefon gelöscht. Wenn dein anderes Gerät es noch hat, kannst du es erneut herunterladen.</string>
     <string name="remove">Entfernen</string>
     <string name="downloads">Downloads</string>
     <!-- %1$s: der Titel des Albums. -->

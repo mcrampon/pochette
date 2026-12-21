@@ -210,6 +210,8 @@
     <string name="downloaded_remove">Téléchargé : appuyez pour supprimer</string>
     <string name="remove_download_question">Supprimer le téléchargement ?</string>
     <string name="remove_download_detail">L\'album aura de nouveau besoin d\'une connexion pour être lu.</string>
+    <string name="remove_copy_question">Supprimer l\'album de ce téléphone ?</string>
+    <string name="remove_copy_detail">Ses fichiers seront supprimés du téléphone. Si votre autre appareil l\'a encore, vous pourrez le télécharger de nouveau.</string>
     <string name="remove">Supprimer</string>
     <!-- Le canal d'une notification, et la section des paramètres. -->
     <string name="downloads">Téléchargements</string>

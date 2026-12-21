@@ -181,7 +181,9 @@ async fn send_file(channel: &mut Channel<Message>, path: &Path, offset: u64) -> 
 /// The files come in the album's folder, with a marker until all are there, unless
 /// `staging` says where they come first: as on Android, where an app can only put audio
 /// files in the music folders. They move to the album's folder once all came.
-#[expect(clippy::cast_precision_loss, reason = "a progress needs no precision")]
+///
+/// The engine keeps that it came, as a copy, which [`update`] brings what's added there to:
+/// see [`super::received`].
 pub async fn fetch(
     channel: &mut Channel<Message>,
     album: &str,
@@ -189,6 +191,35 @@ pub async fn fetch(
     staging: Option<Staging<'_>>,
     progress: impl Fn(f32),
 ) -> Result<PathBuf> {
+    let (artist, folder, files) = ask_files(channel, album).await?;
+    let dir = destination(library, &artist, &folder, album, &files, staging.is_none())?;
+    receive_all(channel, album, &dir, &files, staging, progress).await?;
+    if staging.is_none() {
+        let _ = fs::remove_file(dir.join(MARKER));
+    }
+    Ok(dir)
+}
+
+/// Bring what album `album`, fetched before into `dir`, has now on the device that answered,
+/// as tracks added there, as [`fetch`] does: without a marker, so the album shows meanwhile.
+/// Files already whole are kept.
+pub async fn update(
+    channel: &mut Channel<Message>,
+    album: &str,
+    dir: &Path,
+    staging: Option<Staging<'_>>,
+    progress: impl Fn(f32),
+) -> Result<()> {
+    let (_, _, files) = ask_files(channel, album).await?;
+    receive_all(channel, album, dir, &files, staging, progress).await
+}
+
+/// Ask for album `album`'s files: its artist, its folder's name there, and its files, each
+/// with its path here, in the album's folder.
+async fn ask_files(
+    channel: &mut Channel<Message>,
+    album: &str,
+) -> Result<(String, String, Vec<(Offer, PathBuf)>)> {
     channel
         .send(&Message::Fetch {
             album: album.to_owned(),
@@ -203,22 +234,38 @@ pub async fn fetch(
         Message::Refused { reason } => return Err(Error::Refused(reason)),
         other => return Err(unexpected("the album's files", &other)),
     };
-    let files: Vec<(Offer, PathBuf)> = offers
+    let files = offers
         .into_iter()
         .map(|offer| {
             let inside: PathBuf = offer.path.split('/').map(safe_name).collect();
             (offer, inside)
         })
         .collect();
-    let dir = destination(library, &artist, &folder, album, &files, staging.is_none())?;
-    let coming = staging.map_or_else(|| dir.clone(), |staging| staging.dir.join(safe_name(album)));
+    Ok((artist, folder, files))
+}
+
+/// Receive those of the album's `files` that aren't whole in its folder, `dir`, through
+/// `staging` if there's one: see [`fetch`].
+#[expect(clippy::cast_precision_loss, reason = "a progress needs no precision")]
+async fn receive_all(
+    channel: &mut Channel<Message>,
+    album: &str,
+    dir: &Path,
+    files: &[(Offer, PathBuf)],
+    staging: Option<Staging<'_>>,
+    progress: impl Fn(f32),
+) -> Result<()> {
+    let coming = staging.map_or_else(
+        || dir.to_owned(),
+        |staging| staging.dir.join(safe_name(album)),
+    );
     let total = files
         .iter()
         .map(|(offer, _)| offer.size)
         .sum::<u64>()
         .max(1);
     let mut done = 0;
-    for (offer, inside) in &files {
+    for (offer, inside) in files {
         let here = [dir.join(inside), coming.join(inside)];
         if here.iter().any(|path| size(path) == Some(offer.size)) {
             done += offer.size;
@@ -233,17 +280,10 @@ pub async fn fetch(
     }
     channel.send(&Message::Done).await?;
     if let Some(staging) = staging {
-        settle(
-            &coming,
-            &dir,
-            &files,
-            &staging.covers.join(safe_name(album)),
-        )?;
-    } else {
-        let _ = fs::remove_file(dir.join(MARKER));
+        settle(&coming, dir, files, &staging.covers.join(safe_name(album)))?;
     }
     progress(1.0);
-    Ok(dir)
+    Ok(())
 }
 
 /// Receive the file `offer` into `target`, as a `.part` beside it until whole, from where
@@ -641,6 +681,81 @@ mod tests {
 
         let gone = fetch(&dir, "local-0000000000000000", &here).await;
         assert!(matches!(gone, Err(Error::Refused(_))));
+    }
+
+    #[tokio::test]
+    async fn brings_the_tracks_added_to_an_album_fetched() {
+        let (dir, music, _library) = device_with_an_album();
+        let album = local::shared(&dir)[0].album.id.clone();
+        let here = scratch("here");
+        let fetched = fetch(&dir, &album, &here).await.unwrap();
+        let first = fs::metadata(fetched.join("01.wav"))
+            .unwrap()
+            .modified()
+            .unwrap();
+
+        song(
+            &music.join("Queen/Jazz/03.wav"),
+            "Jealousy",
+            "Jazz",
+            "Queen",
+            3,
+            None,
+        );
+        let started = std::time::Instant::now();
+        while local::shared(&dir)[0].files.len() < 4 {
+            assert!(started.elapsed() < WAIT, "the track added shows");
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+
+        let (mut calling, mut answering) = connected().await;
+        let answerer_dir = dir.clone();
+        let answering = tokio::spawn(async move { answer(&mut answering, &answerer_dir).await });
+        update(&mut calling, &album, &fetched, None, |_| {})
+            .await
+            .unwrap();
+        drop(calling);
+        answering.await.unwrap().unwrap();
+        assert_eq!(
+            fs::read(fetched.join("03.wav")).unwrap(),
+            fs::read(music.join("Queen/Jazz/03.wav")).unwrap()
+        );
+        let unchanged = fs::metadata(fetched.join("01.wav"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(first, unchanged, "what was there stays");
+        assert!(!fetched.join(MARKER).exists());
+
+        // Removed from here: all of it, but the user's own file beside it.
+        fs::write(here.join("Queen/notes.txt"), b"mine").unwrap();
+        let here_dir = scratch("here-library");
+        let (tell, changes) = mpsc::channel();
+        let library = LocalLibrary::new(here_dir.clone(), move || {
+            let _ = tell.send(());
+        });
+        library.set_folders(vec![here.clone()]);
+        while library.is_empty() {
+            changes.recv_timeout(WAIT).expect("the copy shows");
+        }
+        super::super::received::remove_from(
+            &album,
+            &fetched,
+            &here_dir,
+            std::slice::from_ref(&here),
+        )
+        .unwrap();
+        assert!(!fetched.exists());
+        assert!(here.join("Queen/notes.txt").exists());
+        fs::remove_file(here.join("Queen/notes.txt")).unwrap();
+        super::super::received::remove_from(
+            &album,
+            &fetched,
+            &here_dir,
+            std::slice::from_ref(&here),
+        )
+        .unwrap();
+        assert!(!here.join("Queen").exists());
     }
 
     #[test]

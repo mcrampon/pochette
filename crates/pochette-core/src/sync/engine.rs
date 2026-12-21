@@ -3,7 +3,7 @@
 //! way: on desktop, a service of its own, `pochette --sync`.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     net::{IpAddr, Ipv6Addr, SocketAddr, SocketAddrV6},
     path::{Path, PathBuf},
@@ -26,7 +26,7 @@ use super::{
     channel::{self, Channel, Error, Result},
     device::{self, Identity},
     protocol::{self, Logs, Message, Purpose, REPLY_TIMEOUT, VERSION},
-    transfer,
+    received, transfer,
 };
 use crate::history;
 
@@ -80,6 +80,7 @@ impl Engine {
                 peers: load_peers(),
                 ..State::default()
             }),
+            receiving: OnceLock::new(),
         })))
     }
 
@@ -185,7 +186,16 @@ impl Engine {
         progress: impl Fn(f32),
     ) -> Result<PathBuf> {
         let (mut channel, _) = self.0.call(peer, Purpose::Fetch).await?;
-        transfer::fetch(&mut channel, album, library, staging, progress).await
+        let dir = transfer::fetch(&mut channel, album, library, staging, progress).await?;
+        received::add(album, &dir);
+        Ok(dir)
+    }
+
+    /// Bring the tracks added to the albums received from the other devices as this device
+    /// gets them, from now on: through `receiving.staging` if there's one, as for
+    /// [`Engine::fetch`]. Without, the files come in the album's folder.
+    pub fn set_receiving(&self, receiving: Receiving) {
+        let _ = self.0.receiving.set(receiving);
     }
 
     /// Start fetching, as [`Engine::fetch`] does, the status saying how it goes until
@@ -267,6 +277,15 @@ async fn listen() -> io::Result<TcpListener> {
     Err(last.unwrap_or_else(|| io::Error::other("no address to listen on")))
 }
 
+/// How the tracks added to the albums received come: see [`Engine::set_receiving`].
+pub struct Receiving {
+    /// Where their files come first, and where covers the system won't take beside the
+    /// tracks go: see [`transfer::Staging`].
+    pub staging: Option<(PathBuf, PathBuf)>,
+    /// Called once some came, as for the local library to look again.
+    pub on_received: Box<dyn Fn() + Send + Sync>,
+}
+
 struct Service {
     identity: Identity,
     id: String,
@@ -282,6 +301,7 @@ struct Service {
     /// Wakes the scheduler, to sync now.
     wake: Notify,
     state: Mutex<State>,
+    receiving: OnceLock<Receiving>,
 }
 
 #[derive(Default)]
@@ -298,6 +318,8 @@ struct State {
     advertised: Option<bool>,
     /// The albums being fetched, or just fetched, by id.
     transfers: HashMap<String, Transfer>,
+    /// The albums received getting the tracks added to them, by id.
+    updating: HashSet<String>,
 }
 
 struct Transfer {
@@ -649,6 +671,55 @@ impl Service {
         }
         if result.is_ok() {
             self.ask_catalog(&id).await;
+            self.update_received(&id).await;
+        }
+    }
+
+    /// Bring the tracks `id` has that the albums received from it, or from another device,
+    /// lack, as added there since: see [`received`].
+    async fn update_received(&self, id: &str) {
+        let copies = received::all();
+        if copies.is_empty() {
+            return;
+        }
+        let theirs = catalog::albums_of(&self.peers_dir, id);
+        let here: HashMap<String, qobuz::models::Album> = crate::local::shared(&self.local_dir)
+            .into_iter()
+            .map(|shared| (shared.album.id.clone(), shared.album))
+            .collect();
+        for (album, folder) in copies {
+            let (Some(mine), Some(there)) = (
+                here.get(&album),
+                theirs.iter().find(|there| there.id == album),
+            ) else {
+                continue;
+            };
+            // Not where the user moved or removed it from.
+            if !folder.is_dir()
+                || !received::lacks(mine, there)
+                || !self.state().updating.insert(album.clone())
+            {
+                continue;
+            }
+            tracing::info!("bringing the tracks added to album {album} from {id:.8}");
+            let receiving = self.receiving.get();
+            let staging = receiving
+                .and_then(|receiving| receiving.staging.as_ref())
+                .map(|(dir, covers)| transfer::Staging { dir, covers });
+            let updated = async {
+                let (mut channel, _) = self.call(id, Purpose::Fetch).await?;
+                transfer::update(&mut channel, &album, &folder, staging, |_| {}).await
+            }
+            .await;
+            self.state().updating.remove(&album);
+            match updated {
+                Ok(()) => {
+                    if let Some(receiving) = receiving {
+                        (receiving.on_received)();
+                    }
+                }
+                Err(err) => tracing::info!("cannot bring the tracks added to album {album}: {err}"),
+            }
         }
     }
 

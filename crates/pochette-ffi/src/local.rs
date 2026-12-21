@@ -82,6 +82,23 @@ fn kept_covers() -> PathBuf {
         .join(local::RECEIVED)
 }
 
+/// Have the tracks added to the albums received come as these do, through the staging
+/// folder, and the library look again once they're here.
+pub(crate) fn receive_through_staging(inner: &Arc<Inner>) {
+    let Ok(engine) = &inner.engine else {
+        return;
+    };
+    let inner = Arc::downgrade(inner);
+    engine.set_receiving(core_sync::Receiving {
+        staging: Some((staging(), kept_covers())),
+        on_received: Box::new(move || {
+            if let Some(inner) = inner.upgrade() {
+                inner.local.rescan();
+            }
+        }),
+    });
+}
+
 /// Whether an error of this kind is the network's, which may go away.
 fn is_network(kind: std::io::ErrorKind) -> bool {
     use std::io::ErrorKind;
@@ -205,6 +222,37 @@ impl Pochette {
         let folders: Vec<PathBuf> = folders.into_iter().map(PathBuf::from).collect();
         core_sync::transfer::remove_incomplete(&folders, album_id);
         core_sync::transfer::remove_staged(&staging(), album_id);
+    }
+
+    /// Whether album `album_id` came from another device, and is here: its copy can be
+    /// removed.
+    #[must_use]
+    pub fn is_received_album(&self, album_id: &str) -> bool {
+        self.inner.local.album(album_id).is_some()
+            && core_sync::received::folder(album_id).is_some()
+    }
+
+    /// Remove album `album_id`, which came from another device, from the phone: its files,
+    /// and the folders that leaves empty in the library folders `folders`. It shows again
+    /// as on that device, if it still is.
+    ///
+    /// # Errors
+    ///
+    /// When it can't all be removed.
+    pub fn remove_received_album(&self, album_id: &str, folders: Vec<String>) -> Result<()> {
+        let folders: Vec<PathBuf> = folders.into_iter().map(PathBuf::from).collect();
+        let local_dir = pochette_core::platform().cache_dir.join("local");
+        core_sync::received::remove(album_id, &local_dir, &folders).map_err(|err| {
+            PochetteError::Failed {
+                message: format!("Can't remove the album: {err}"),
+            }
+        })?;
+        core_sync::transfer::remove_staged(&staging(), album_id);
+        if let Some(cover) = core_sync::transfer::kept_cover(&kept_covers(), album_id) {
+            let _ = std::fs::remove_file(cover);
+        }
+        self.inner.local.rescan();
+        Ok(())
     }
 
     /// Fetch album `album_id` from device `device_id` into the library folder `folder`, a

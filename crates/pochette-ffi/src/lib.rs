@@ -115,25 +115,25 @@ impl Pochette {
         if let Err(err) = &engine {
             tracing::warn!("cannot sync: {err}");
         }
-        Ok(Arc::new(Self {
-            inner: Arc::new(Inner {
-                http,
-                account: Mutex::default(),
-                favorites: Mutex::default(),
-                albums: Mutex::default(),
-                plays: Mutex::new(stats::Plays::load()),
-                log: Mutex::default(),
-                engine,
-                sync: sync::State::default(),
-                downloads: pochette_core::downloads::Downloads::new(PathBuf::from(
-                    &config.download_dir,
-                )),
-                local,
-                local_observer,
-                remote,
-                _remote_watcher: Mutex::new(remote_watcher),
-            }),
-        }))
+        let inner = Arc::new(Inner {
+            http,
+            account: Mutex::default(),
+            favorites: Mutex::default(),
+            albums: Mutex::default(),
+            plays: Mutex::new(stats::Plays::load()),
+            log: Mutex::default(),
+            engine,
+            sync: sync::State::default(),
+            downloads: pochette_core::downloads::Downloads::new(PathBuf::from(
+                &config.download_dir,
+            )),
+            local,
+            local_observer,
+            remote,
+            _remote_watcher: Mutex::new(remote_watcher),
+        });
+        local::receive_through_staging(&inner);
+        Ok(Arc::new(Self { inner }))
     }
 }
 
