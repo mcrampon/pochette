@@ -1,0 +1,1 @@
+Tracks added to an album on your other device now come to the copy on your phone by themselves, after the next sync. A downloaded album's Downloaded button removes it from the phone.

@@ -78,6 +78,14 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.3.2" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Tracks added to an album on another device now come to the copy downloaded from it, by themselves, after the next sync</li>
+          <li>The play button over the covers of your own albums is in the corner, where the heart of the others is</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.3.1" date="2026-12-20">
       <description>
         <ul>
