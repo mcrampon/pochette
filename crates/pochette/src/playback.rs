@@ -118,6 +118,11 @@ impl Playback {
     }
 }
 
+/// How far the play button over a cover is from its corner, as the heart is.
+const CORNER: i32 = 8;
+/// How far it is from the right edge beside the heart, which is as big.
+const BESIDE_HEART: i32 = CORNER + 40 + 6;
+
 /// A round button over a cover, that shows on hover and plays the album, or pauses it.
 #[derive(Clone)]
 pub struct PlayButton(Rc<ButtonInner>);
@@ -133,11 +138,10 @@ impl PlayButton {
         let button = gtk::Button::builder()
             .icon_name("media-playback-start-symbolic")
             .css_classes(["pochette-cover-play", "circular"])
-            // Left of the heart, which is as big and 8px from the corner.
             .halign(gtk::Align::End)
             .valign(gtk::Align::End)
-            .margin_end(8 + 40 + 6)
-            .margin_bottom(8)
+            .margin_end(BESIDE_HEART)
+            .margin_bottom(CORNER)
             .visible(false)
             .build();
         let play = Self(Rc::new(ButtonInner {
@@ -187,6 +191,14 @@ impl PlayButton {
             inner.button.set_visible(false);
             return;
         };
+        // Left of the heart, or in its place for the user's own albums, which have none.
+        inner
+            .button
+            .set_margin_end(if crate::local::is_local(&album.id) {
+                CORNER
+            } else {
+                BESIDE_HEART
+            });
         let playing = playback.is_playing(&album.id);
         inner.button.set_icon_name(if playing {
             "media-playback-pause-symbolic"
